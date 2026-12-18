@@ -143,7 +143,14 @@ export const L3UblkRingBridge: React.FC<L3UblkRingBridgeProps> = ({
       </mesh>
 
       {showLabels && (
-        <SpatialTag position={[0, 0.42, d / 2 + 0.15]} zIndex={12}>
+        <SpatialTag
+          position={[-0.35, 0.24, d / 2 + 0.58]}
+          anchorPosition={[0, -0.02, 0.28]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="host-ublk-devices"
+          zIndex={12}
+        >
           <div
             className="spatial-label compact"
             style={{
@@ -289,7 +296,14 @@ export const L3DartHexCluster: React.FC<L3DartHexClusterProps> = ({
       </mesh>
 
       {showLabels && (
-        <SpatialTag position={[0, 0.9, -0.15]} zIndex={12}>
+        <SpatialTag
+          position={[-0.25, 0.78, 0.25]}
+          anchorPosition={[0, 0.42, 0]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="dart-p2p"
+          zIndex={12}
+        >
           <div
             className="spatial-label compact"
             style={{
@@ -531,7 +545,14 @@ export const L3XfsPlatterCowDeck: React.FC<L3XfsPlatterCowDeckProps> = ({
       })}
 
       {showLabels && (
-        <SpatialTag position={[0.15, 1.15, -0.1]} zIndex={12}>
+        <SpatialTag
+          position={[2.75, 0.34, -0.1]}
+          anchorPosition={[0.45, 0.25, -0.15]}
+          accentColor={hasDirty ? tokens.status.dirty : cat.primary}
+          highlighted={isHighlighted || hasDirty}
+          entityId="host-xfs-reflink"
+          zIndex={12}
+        >
           <div
             className="spatial-label"
             style={{
@@ -704,7 +725,14 @@ export const L3PrivateNetSlot: React.FC<L3PrivateNetSlotProps> = ({
       ))}
 
       {showLabels && (
-        <SpatialTag position={[0.15, 0.65, 0.35]} zIndex={12}>
+        <SpatialTag
+          position={[1.15, 0.56, 1.15]}
+          anchorPosition={[0.1, 0.14, 0]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="prewarmed-net-slots"
+          zIndex={12}
+        >
           <div
             className="spatial-label"
             style={{

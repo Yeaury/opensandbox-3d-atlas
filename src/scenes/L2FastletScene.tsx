@@ -143,7 +143,8 @@ export const L2FastletScene: React.FC = () => {
           title="Fastlet Proxy"
           subtitle="f1. 签名路由入口 · Ed25519"
           badgeText="f1."
-          labelOffset={[0.05, 0.92, 0.15]}
+          labelOffset={[0.05, 0.96, 0.15]}
+          pinOffset={[0.04, 0.42, 0.35]}
           labelVisible={showL2Labels}
           scenarioActive={activeEntities.has('fastlet-proxy')}
           flowActive={activeFlows.has('ingress-to-fastlet') || activeEntities.has('fastlet-proxy')}
@@ -158,7 +159,8 @@ export const L2FastletScene: React.FC = () => {
             title="Shared Egress & Vault"
             subtitle="DNS · nftables · Credential Vault"
             badgeText={egressBadge}
-            labelOffset={[-0.78, -0.18, 1.38]}
+            labelOffset={[-0.95, -0.18, 1.45]}
+            pinOffset={[-0.1, -0.05, 1.05]}
             labelVisible={showL2Labels}
             scenarioActive={activeEntities.has('shared-egress') || egressVerdict !== 'none'}
             egressVerdict={egressVerdict}
@@ -175,6 +177,7 @@ export const L2FastletScene: React.FC = () => {
           subtitle="netns / veth / vmtap0 预热母排"
           compactLabel
           labelOffset={[1.25, -0.06, 2.55]}
+          pinOffset={[0.75, 0.18, 2.25]}
           labelVisible={showL2Labels}
           scenarioActive={activeEntities.has('prewarmed-net-slots')}
           flowActive={

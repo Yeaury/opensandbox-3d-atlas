@@ -112,7 +112,13 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
 
         {/* V-02: Deck title anchored cleanly above rear north edge so it never collides with models */}
         {showLabels && showL0Labels && (
-          <SpatialTag position={[0, 7.25, -17.35]} visible zIndex={9}>
+          <SpatialTag
+            position={[0, 7.25, -17.35]}
+            accentColor={tokens.categories.control.primary}
+            noLeader
+            visible
+            zIndex={9}
+          >
             <div
               className="spatial-label compact"
               style={{
@@ -204,6 +210,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           title="OSB K8s Operator"
           subtitle="BatchSandbox · Pool"
           labelOffset={[0, 0.78, 1.32]}
+          pinOffset={[0, 0.28, 0.25]}
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('osb-k8s-operator')}
@@ -395,7 +402,15 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         dimmed={level === 'L2'}
       />
       {showLabels && showL0Labels && (
-        <SpatialTag position={P_DART_MID_TAG} visible zIndex={11}>
+        <SpatialTag
+          position={P_DART_MID_TAG}
+          anchorPosition={[P_DART_MID_TAG[0], 4.37, P_DART_MID_TAG[2]]}
+          accentColor={tokens.categories.network.primary}
+          highlighted={activeFlows.has('dart-p2p-link') || activeEntities.has('dart-p2p')}
+          entityId="dart-p2p"
+          visible
+          zIndex={11}
+        >
           <div
             className="spatial-label compact"
             style={{

@@ -9,6 +9,7 @@ export interface CameraGoal {
 
 export type LeftPanelMode = 'none' | 'scenarios' | 'atlas';
 export type NavMode = 'orbit' | 'fly';
+export type LabelMode = 'full' | 'pins' | 'off';
 
 export interface AppState {
   level: ZoomLevel;
@@ -26,6 +27,7 @@ export interface AppState {
   handToolActive: boolean;
 
   // Visual toggles
+  labelMode: LabelMode;
   showLabels: boolean;
   xrayMode: boolean;
   highDensityVMs: boolean;
@@ -54,6 +56,8 @@ export interface AppState {
   setNavMode: (mode: NavMode) => void;
   toggleNavMode: () => void;
   setHandToolActive: (v: boolean) => void;
+  setLabelMode: (mode: LabelMode) => void;
+  cycleLabelMode: () => void;
   setShowLabels: (v: boolean) => void;
   setXrayMode: (v: boolean) => void;
   setHighDensityVMs: (v: boolean) => void;
@@ -79,6 +83,7 @@ export const useAppStore = create<AppState>((set) => ({
   navMode: 'orbit',
   handToolActive: false,
 
+  labelMode: 'full',
   showLabels: true,
   xrayMode: false,
   highDensityVMs: false,
@@ -133,7 +138,15 @@ export const useAppStore = create<AppState>((set) => ({
       navMode: s.navMode === 'orbit' ? 'fly' : 'orbit',
     })),
   setHandToolActive: (handToolActive) => set({ handToolActive }),
-  setShowLabels: (showLabels) => set({ showLabels }),
+  setLabelMode: (labelMode) => set({ labelMode, showLabels: labelMode !== 'off' }),
+  cycleLabelMode: () =>
+    set((s) => {
+      const next: LabelMode =
+        s.labelMode === 'full' ? 'pins' : s.labelMode === 'pins' ? 'off' : 'full';
+      return { labelMode: next, showLabels: next !== 'off' };
+    }),
+  setShowLabels: (showLabels) =>
+    set({ showLabels, labelMode: showLabels ? 'full' : 'off' }),
   setXrayMode: (xrayMode) => set({ xrayMode }),
   setHighDensityVMs: (highDensityVMs) => set({ highDensityVMs }),
   setMemoryWatermarkPct: (memoryWatermarkPct) =>

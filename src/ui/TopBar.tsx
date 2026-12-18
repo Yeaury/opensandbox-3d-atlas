@@ -38,7 +38,7 @@ export const TopBar: React.FC = () => {
   const memoryLabOpen = useAppStore((s) => s.memoryLabOpen);
   const navMode = useAppStore((s) => s.navMode);
   const handToolActive = useAppStore((s) => s.handToolActive);
-  const showLabels = useAppStore((s) => s.showLabels);
+  const labelMode = useAppStore((s) => s.labelMode);
   const xrayMode = useAppStore((s) => s.xrayMode);
   const highDensityVMs = useAppStore((s) => s.highDensityVMs);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
@@ -50,7 +50,7 @@ export const TopBar: React.FC = () => {
   const setMemoryLabOpen = useAppStore((s) => s.setMemoryLabOpen);
   const toggleNavMode = useAppStore((s) => s.toggleNavMode);
   const setHandToolActive = useAppStore((s) => s.setHandToolActive);
-  const setShowLabels = useAppStore((s) => s.setShowLabels);
+  const cycleLabelMode = useAppStore((s) => s.cycleLabelMode);
   const setXrayMode = useAppStore((s) => s.setXrayMode);
   const setHighDensityVMs = useAppStore((s) => s.setHighDensityVMs);
 
@@ -240,12 +240,24 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
-          className={`hud-pill ${showLabels ? 'active' : ''}`}
-          onClick={() => setShowLabels(!showLabels)}
-          title="显示/隐藏全部 3D 空间标签 (L)"
+          className={`hud-pill ${labelMode !== 'off' ? 'active' : ''}`}
+          onClick={cycleLabelMode}
+          title="循环切换 3D 空间标签模式 (L)：全显引出线 → 仅靶点(悬停展开) → 隐藏"
         >
-          {showLabels ? <Eye size={13} /> : <EyeOff size={13} />}
-          <span>{showLabels ? '标签开' : '标签关'}</span>
+          {labelMode === 'full' ? (
+            <Eye size={13} />
+          ) : labelMode === 'pins' ? (
+            <Crosshair size={13} />
+          ) : (
+            <EyeOff size={13} />
+          )}
+          <span>
+            {labelMode === 'full'
+              ? '标签 · 全显'
+              : labelMode === 'pins'
+                ? '标签 · 靶点'
+                : '标签 · 隐藏'}
+          </span>
         </button>
 
         <button
@@ -359,7 +371,7 @@ export const ViewportControls: React.FC = () => {
           </span>
           <span style={{ opacity: 0.35 }}>·</span>
           <span>
-            <b style={{ color: 'var(--text-primary)' }}>L</b> 显隐标签
+            <b style={{ color: 'var(--text-primary)' }}>L</b> 标签模式
           </span>
           <span style={{ opacity: 0.35 }}>·</span>
           <span>

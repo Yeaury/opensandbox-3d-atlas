@@ -406,7 +406,14 @@ export const DimmRamRack: React.FC<DimmRamRackProps> = ({
 
       {/* Floating SpatialTag with live DIMM memory partition telemetry */}
       {showLabels && (
-        <SpatialTag position={[0, h / 2 + 0.36, 0]} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[0.35, h / 2 + 0.56, 0]}
+          anchorPosition={[0, 0.42, 0]}
+          accentColor={arenaBorderColor}
+          highlighted={isHighlighted}
+          entityId="podcgroup-reclaimer"
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label"
             style={{

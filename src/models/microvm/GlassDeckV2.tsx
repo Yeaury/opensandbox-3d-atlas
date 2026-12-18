@@ -144,9 +144,14 @@ export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
         </group>
       )}
 
-      {/* Far-left outer-wing spatial ruler badge (never overlaps center modules) */}
+      {/* Far-left outer-wing spatial ruler badge with crisp CAD horizontal leader to slab edge */}
       {showLabels && (
-        <SpatialTag position={[-w / 2 - 1.25, h / 2 + 0.08, 0]} zIndex={8}>
+        <SpatialTag
+          position={[-w / 2 - 1.45, h / 2 + 0.06, 0]}
+          anchorPosition={[-w / 2, 0, 0]}
+          accentColor={cat.primary}
+          zIndex={8}
+        >
           <div
             className="spatial-label compact"
             style={{

@@ -392,7 +392,14 @@ export const ExecdInitBay: React.FC<ExecdInitBayProps> = ({
 
       {/* Main floating SpatialTag (never assigns PID 1 badge to execd) */}
       {showLabels && (
-        <SpatialTag position={[0, h / 2 + 0.34, 0]} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[-0.25, h / 2 + 0.56, 0]}
+          anchorPosition={[0.1, 0.25, 0.2]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="guest-execd"
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label compact"
             style={{

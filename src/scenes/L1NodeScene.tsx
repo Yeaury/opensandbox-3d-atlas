@@ -90,7 +90,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         exposedSled={showL1Labels}
         labelVisible={showL1Labels}
         compactLabel
-        labelOffset={[0, 0.16, 9.25]}
+        labelOffset={[0, 0.36, 9.35]}
+        pinOffset={[0, -0.02, 8.22]}
         scenarioActive={activeEntities.has('host-kvm')}
       />
 
@@ -105,7 +106,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         exposedSled={showL1Labels}
         labelVisible={showL1Labels}
         compactLabel
-        labelOffset={[0, 0.16, 9.35]}
+        labelOffset={[0, 0.36, 9.45]}
+        pinOffset={[-0.24, 0.08, 8.28]}
         scenarioActive={activeEntities.has('host-xfs-reflink')}
       />
 
@@ -120,6 +122,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         labelVisible={showL1Labels}
         compactLabel
         labelOffset={[2.1, -0.12, 1.4]}
+        pinOffset={[0.85, 0.04, 1.1]}
         scenarioActive={activeEntities.has('host-ublk-devices')}
       />
 

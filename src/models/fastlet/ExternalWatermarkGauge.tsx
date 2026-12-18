@@ -463,7 +463,14 @@ export const ExternalWatermarkGauge: React.FC<ExternalWatermarkGaugeProps> = ({
 
       {/* ===================== CRISP LIVE TELEMETRY SPATIAL TAG ===================== */}
       {showL2Labels && showLabels && (
-        <SpatialTag position={[-0.08, GAUGE_HEIGHT / 2 + 0.16, 0.38]} zIndex={isHighlighted ? 22 : 14}>
+        <SpatialTag
+          position={[-0.08, GAUGE_HEIGHT / 2 + 0.24, 0.38]}
+          anchorPosition={[0, GAUGE_HEIGHT / 2 - 0.12, 0.24]}
+          accentColor={badgeColor}
+          highlighted={isHighlighted || reclaimState !== 'idle'}
+          entityId="podcgroup-reclaimer"
+          zIndex={isHighlighted ? 22 : 14}
+        >
           <div
             className="spatial-label compact"
             style={{

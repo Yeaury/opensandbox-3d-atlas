@@ -19,6 +19,8 @@ export interface BaseModelProps {
   labelVisible?: boolean;
   compactLabel?: boolean;
   labelOffset?: [number, number, number];
+  /** Optional custom local 3D surface pin anchor on the hardware body (defaults to center-top of body) */
+  pinOffset?: [number, number, number];
   dimmed?: boolean;
   scenarioActive?: boolean;
   /** Optional custom tag color override */
@@ -135,6 +137,7 @@ export const ArchShell: React.FC<ArchShellProps> = ({
   labelVisible = true,
   compactLabel = false,
   labelOffset,
+  pinOffset,
   dimmed = false,
   scenarioActive = false,
   plinthHeight = 0.22,
@@ -172,7 +175,8 @@ export const ArchShell: React.FC<ArchShellProps> = ({
     }
   });
 
-  const tagPos: [number, number, number] = labelOffset ?? [0, h / 2 + 0.28, 0];
+  const tagPos: [number, number, number] = labelOffset ?? [0, h / 2 + 0.34, 0];
+  const pinPos: [number, number, number] = pinOffset ?? [0, Math.min(h * 0.22, h / 2 - 0.08), 0];
   const accentCol = tagAccentColor ?? cat.primary;
   const radiusClamped = Math.min(bevelRadius, effectivePlinthH * 0.42, w * 0.2, d * 0.2);
 
@@ -218,9 +222,17 @@ export const ArchShell: React.FC<ArchShellProps> = ({
       {/* Model-specific bespoke 3D hardware geometry */}
       {typeof children === 'function' ? children(state) : children}
 
-      {/* Crisp 1:1 native-pixel floating spatial chip */}
+      {/* Crisp 1:1 native-pixel floating spatial chip with CAD surface pin + leader line */}
       {showLabels && labelVisible && !dimmed && (
-        <SpatialTag position={tagPos} visible zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={tagPos}
+          anchorPosition={pinPos}
+          accentColor={accentCol}
+          highlighted={isHighlighted}
+          entityId={id}
+          visible
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label compact"
             style={{

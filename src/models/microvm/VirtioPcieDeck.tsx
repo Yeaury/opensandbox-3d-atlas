@@ -445,9 +445,16 @@ export const VirtioPcieDeck: React.FC<VirtioPcieDeckProps> = ({
         );
       })}
 
-      {/* Main Guest Linux Kernel label anchored on Deck 03's open right outer apron (never overlaps Deck 04 DIMM tray) */}
+      {/* Main Guest Linux Kernel label anchored on Deck 03's open right outer apron with CAD leader line to motherboard */}
       {showLabels && (
-        <SpatialTag position={[4.45, 0.32, -1.15]} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[4.85, 0.36, -1.15]}
+          anchorPosition={[2.65, 0.08, -1.35]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="guest-kernel-virtio"
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label compact"
             style={{
@@ -504,7 +511,15 @@ export const VirtioPcieDeck: React.FC<VirtioPcieDeckProps> = ({
           const chipColor = drv.id === 'virtio-balloon' ? balloonCol : drvCat.primary;
 
           return (
-            <SpatialTag key={`tag-${drv.id}`} position={[drv.x, 0.42, 2.25]} zIndex={11}>
+            <SpatialTag
+              key={`tag-${drv.id}`}
+              position={[drv.x, 0.54, 2.38]}
+              anchorPosition={[drv.x, 0.2, 1.38]}
+              accentColor={chipColor}
+              highlighted={isHot || isHighlighted}
+              entityId="guest-kernel-virtio"
+              zIndex={11}
+            >
               <div
                 className="spatial-label compact mono"
                 style={{

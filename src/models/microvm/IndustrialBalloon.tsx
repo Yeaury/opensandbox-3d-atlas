@@ -408,9 +408,16 @@ export const IndustrialBalloon: React.FC<IndustrialBalloonProps> = ({
         </mesh>
       </group>
 
-      {/* Floating SpatialTag with live stats_polling & >=90% 429 GATE state */}
+      {/* Floating SpatialTag pulled cleanly onto right wing inside Deck 02 band with CAD leader to Balloon bladder */}
       {showLabels && (
-        <SpatialTag position={[anchor[0] + 0.2, 1.98, 1.05]} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[anchor[0] + 2.45, 0.92, 0.65]}
+          anchorPosition={[anchor[0] + 0.65, 0.84, 0.28]}
+          accentColor={chamberEdgeColor}
+          highlighted={isHighlighted}
+          entityId="podcgroup-reclaimer"
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label"
             style={{

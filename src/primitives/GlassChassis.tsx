@@ -155,7 +155,15 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
 
       {/* Chassis floating header tag */}
       {showLabels && showLabel && title && mode !== 'ghost' && (
-        <SpatialTag position={tagPos} visible zIndex={10}>
+        <SpatialTag
+          position={tagPos}
+          anchorPosition={[0, h / 2, -d / 2 + 0.35]}
+          accentColor={cat.primary}
+          highlighted={isSelected}
+          entityId={id}
+          visible
+          zIndex={10}
+        >
           <div
             className="spatial-label compact"
             style={{

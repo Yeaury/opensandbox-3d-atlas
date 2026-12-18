@@ -198,10 +198,14 @@ export const LaserJailerCage: React.FC<LaserJailerCageProps> = ({
         </group>
       ))}
 
-      {/* Floating SpatialTag pinned neatly at front-left upper corner */}
+      {/* Floating SpatialTag pinned to front-left corner padlock with CAD leader */}
       {showLabels && (
         <SpatialTag
-          position={[-w / 2 + 0.45, visualH / 2 + 0.26, d / 2 - 0.1]}
+          position={[-w / 2 - 0.85, visualH / 2 + 0.08, d / 2 + 0.15]}
+          anchorPosition={[-w / 2 + 0.04, visualH / 2 - 0.02, d / 2 - 0.04]}
+          accentColor={beamColor}
+          highlighted={isHighlighted}
+          entityId="jailer-cage"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

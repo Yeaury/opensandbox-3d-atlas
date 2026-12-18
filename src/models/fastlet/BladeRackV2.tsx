@@ -548,7 +548,14 @@ export const BladeRackV2: React.FC<BladeRackV2Props> = ({
 
         {/* Crisp Hero Sample FCVM floating badge (L2 only) */}
         {showL2Labels && showLabels && (
-          <SpatialTag position={[0, hh / 2 + (highDensityVMs ? 0.42 : 0.62), 0.1]} zIndex={isHeroHighlighted ? 22 : 15}>
+          <SpatialTag
+            position={[0, hh / 2 + (highDensityVMs ? 0.52 : 0.72), 0.1]}
+            anchorPosition={[0, hh / 2 + 0.04, 0.06]}
+            accentColor={tokens.categories.vm.primary}
+            highlighted={isHeroHighlighted}
+            entityId="firecracker-vmm"
+            zIndex={isHeroHighlighted ? 22 : 15}
+          >
             <div
               className="spatial-label"
               style={{
@@ -578,7 +585,14 @@ export const BladeRackV2: React.FC<BladeRackV2Props> = ({
 
       {/* ===================== RACK HEADER FLOATING LABEL (L2 ONLY) ===================== */}
       {showL2Labels && showLabels && (
-        <SpatialTag position={[1.05, rh / 2 + 0.34, -1.55]} zIndex={isRackHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[1.05, rh / 2 + 0.38, -1.55]}
+          anchorPosition={[0.75, rh / 2 - 0.04, -1.25]}
+          accentColor={tokens.categories.vm.primary}
+          highlighted={isRackHighlighted}
+          entityId="fcvm-rack"
+          zIndex={isRackHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label"
             style={{

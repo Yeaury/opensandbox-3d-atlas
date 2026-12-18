@@ -264,9 +264,16 @@ export const FirecrackerFlameCore: React.FC<FirecrackerFlameCoreProps> = ({
         </mesh>
       </group>
 
-      {/* Floating SpatialTag */}
+      {/* Floating SpatialTag anchored inside Deck 02 band with CAD leader straight to VMM Flame Core */}
       {showLabels && (
-        <SpatialTag position={[0, h / 2 + 0.34, -0.35]} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag
+          position={[-0.4, h / 2 + 0.06, 2.18]}
+          anchorPosition={[0, 0.22, 0.45]}
+          accentColor={cat.primary}
+          highlighted={isHighlighted}
+          entityId="firecracker-vmm"
+          zIndex={isHighlighted ? 20 : 12}
+        >
           <div
             className="spatial-label compact"
             style={{

@@ -265,9 +265,16 @@ export const OverlaybdWaferStack: React.FC<OverlaybdWaferStackProps> = ({
         );
       })}
 
-      {/* V-02 fix: Anchor OverlayBD label on front-left outer edge so it NEVER floats into Deck 02 Jailer */}
+      {/* V-02: Anchor OverlayBD label on left outer margin with CAD leader straight onto top octagonal wafer */}
       {showLabels && (
-        <SpatialTag position={[-0.95, -1.58, 1.62]} zIndex={13}>
+        <SpatialTag
+          position={[-2.25, -1.68, 1.65]}
+          anchorPosition={[-0.62, -1.82, 0.95]}
+          accentColor={hasDirtyHighlight ? tokens.status.dirty : storageCat.primary}
+          highlighted={isHighlighted || hasDirtyHighlight}
+          entityId="overlaybd-ublkd"
+          zIndex={13}
+        >
           <div
             className="spatial-label"
             style={{
