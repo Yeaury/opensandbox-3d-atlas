@@ -1,0 +1,61 @@
+import { useMemo } from 'react';
+import { getScenarioById } from './scenarios';
+import { useAppStore } from '../store/useAppStore';
+
+export interface ActiveScenarioVisuals {
+  activeEntities: Set<string>;
+  activeFlows: Set<string>;
+  effectiveWatermarkPct: number;
+  balloonInflateRatio: number;
+  reclaimState: 'idle' | 'reclaiming' | 'pressure-gate';
+  statsPollingSec: 65535 | 2;
+  dirtyBlocksMode: 'full' | 'rootfs-only' | 'none';
+  egressVerdict: 'allow' | 'deny' | 'vault-inject' | 'none';
+}
+
+export function useActiveScenarioVisuals(): ActiveScenarioVisuals {
+  const activeScenarioId = useAppStore((s) => s.activeScenarioId);
+  const scenarioStepIndex = useAppStore((s) => s.scenarioStepIndex);
+  const memoryWatermarkPct = useAppStore((s) => s.memoryWatermarkPct);
+  const reclaimerEnabled = useAppStore((s) => s.reclaimerEnabled);
+
+  return useMemo(() => {
+    const scenario = getScenarioById(activeScenarioId);
+    const step = scenario?.steps[scenarioStepIndex];
+
+    const activeEntities = new Set<string>(step?.activeEntities ?? []);
+    const activeFlows = new Set<string>(step?.activeFlows ?? []);
+
+    const effectiveWatermarkPct = step?.memoryWatermarkPct ?? memoryWatermarkPct;
+
+    let balloonInflateRatio = 0.08;
+    if (step?.balloonInflateRatio !== undefined) {
+      balloonInflateRatio = step.balloonInflateRatio;
+    } else if (reclaimerEnabled && effectiveWatermarkPct >= 75) {
+      // Map 75..92% watermark smoothly to 0.35..0.95 balloon inflation
+      balloonInflateRatio = Math.min(0.95, 0.35 + ((effectiveWatermarkPct - 75) / 17) * 0.6);
+    } else if (reclaimerEnabled && effectiveWatermarkPct >= 72) {
+      balloonInflateRatio = 0.25;
+    }
+
+    const reclaimState: 'idle' | 'reclaiming' | 'pressure-gate' =
+      effectiveWatermarkPct >= 82
+        ? 'pressure-gate'
+        : reclaimerEnabled && (effectiveWatermarkPct >= 75 || balloonInflateRatio >= 0.35)
+          ? 'reclaiming'
+          : 'idle';
+
+    const statsPollingSec: 65535 | 2 = reclaimState !== 'idle' ? 2 : 65535;
+
+    return {
+      activeEntities,
+      activeFlows,
+      effectiveWatermarkPct,
+      balloonInflateRatio,
+      reclaimState,
+      statsPollingSec,
+      dirtyBlocksMode: step?.dirtyBlocksMode ?? 'none',
+      egressVerdict: step?.egressVerdict ?? 'none',
+    };
+  }, [activeScenarioId, scenarioStepIndex, memoryWatermarkPct, reclaimerEnabled]);
+}

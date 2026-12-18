@@ -1,0 +1,447 @@
+{
+  "domainId": "fsb-controlplane",
+  "repo": "fast-sandbox",
+  "entities": [
+    {
+      "id": "fsb-fastpath",
+      "title": "Fast-Path 控制面 (FastPath & Placement)",
+      "subtitle": "Multi-active gRPC Control Plane, Placement Registry & Orchestrator",
+      "layer": "L0",
+      "category": "control",
+      "summary": "以 `--role=fastpath` 无状态多活部署在 `cmd/controller` 中，承接上层全部同步低延迟控制面 gRPC 请求。通过进程内 `placement.Registry`、`fastletcontrol.Loop` 与 `orchestrator.Orchestrator` 协同实现 CRD-First 两步 IO 创建、发布态零延迟亲和调度、同步 Pause/Resume/Snapshot 及数据面路由凭据签发。",
+      "mechanisms": [
+        "17 个 Unary RPC (`fastpath.v2.FastPathService`) 与双鉴权边界 (`CallerAuthenticator` + `fastletauth.NewTokenRequestSource`): 在 `:9090` 暴露 gRPC（可选 gRPC-Web HTTP/1.1）提供 `CreateSandbox`、`CreateRootfsSandbox`、`PauseSandbox`、`ResumeSandbox`、`CreateSandboxSnapshot`、`DeleteSnapshotManifest`、`ResolveEndpoint`、`InvokeHandlerAction` 等 17 个接口；开启 `--fastpath-auth-enabled` 后通过 OIDC JWKS 本地验证 Bearer SA JWT（`CallerAudience=\"fast-sandbox-fastpath\"`、最大有效期 `1h`、时钟偏差 `30s`、8192 条 claim 缓存），强制隔离 `server`（全量 17 RPC）与 `gateway`（仅允许 `ResolveEndpoint`/`GetSandbox`/`ResumeSandbox`）profile 及命名空间白名单；下行调用 Fastlet `:5758` 始终自动签发并附带 1h TokenRequest JWT（audience `fast-sandbox-fastlet`，余量 `<20m` 自动刷新）。",
+        "CRD-First 两步 IO 创建与有界 Top-K 容错 (`Server.CreateSandbox` / `Orchestrator.CreateRuntimeOnCandidateWithCompletion`): 以 `request_id` 作为 Sandbox CR 名称，用确定性 proto SHA-256 (`CreateSpecHash`) 做幂等围栏，exec `ActionHandler` 的 `sensitive_input` 仅驻留内存不落盘 etcd；首创路径仅需 2 次 IO（创建携带 `AnnotationAssignment` 与 `CleanupFinalizer` 的 CR 后直调候选 Fastlet）；仅当 Fastlet 明确返回无副作用拒载 (`CreateDispositionRejectedBeforeSideEffects`) 时才通过 `assignment.CASAssignmentAnnotation`（推进 `attempt+1`、`routeGeneration+1` 与新 `runtimeInstanceID`，投影收敛等待上限 `2s`）切换候选，上限 `maxCreateCandidateAttempts=32` 个不同 Fastlet，全拒则按 UID 前置条件回滚删除 CR，结果不明确时保留持久化意图移交 Reconciler 兜底。",
+        "内存态调度注册表与三源观测融合 (`placement.Registry` & `fastletcontrol.Loop`): 综合三路信号实时维护候选集——(1) `app=sandbox-fastlet` Pod Informer（Pod UID 变化即清空旧心跳状态）；(2) 带 `0.8x~1.2x` 抖动的周期心跳循环（默认间隔 `20s`、超时 `5s`、并发 `8`、失联判定 `3*interval` 或 `DefaultObservationStaleAfter=45s`、启动首扫 `10s`、就绪指数退避及 `1s` 节点 runtime 恢复循环 `runNodeRuntimeRecoveryLoop`）；(3) 下行调用搭车回报的 `LocalFeedback`（准入冷却 `5s`、节点级故障围栏 `defaultNodeRuntimeFeedbackTTL=30s` 加 `2s` 恢复宽限、宿主机内存压力阻断 `HasFreshHostMemoryPressure`），并辅以进程内 `ReserveLocal`/`ReleaseLocal` 防止单副本并发热点超卖。",
+        "Top-K 排序与发布态零等待亲和调度 (`Registry.SelectCandidates`, FSEP-0007): 候选排序严格按 `affinityHit`（在 Top-K 截断前优先判定）→ 镜像/模板缓存命中 (`imageHit`，Firecracker 按原始 SHA-256 `ImageIndexKey` 匹配) → 粗粒度主导资源负载桶 `int(max(slotLoad, cpuLoad, memLoad) * 10)` → 按 `POD_UID` 播种的 `FNV-64a` 多副本打散 (`serverOrder`) → 稳定键 `FNV-64a` (`stableOrder`) → `id` 截取 Top-K（默认 `k=3`）；对 `Publishing` 快照/检查点强制启用 `AffinityRequired` 精确锁定 `(FastletName, PodUID)` 且允许命中 draining Fastlet（不可用返回 `AffinityRejectionError` 细粒度错误），对 `Succeeded`/`Published` 启用 `AffinityPreferred` 软亲和；借助 `RouteCache` FieldIndex、`60s` 进程内 `recentSnapshots` 热表及远端 404 回查列表，使普通 `CreateSandbox` 零延迟消费尚在 `Publishing` 的快照。",
+        "同步暂停与检查点恢复闭环 (`PauseSandbox` & `ResumeSandbox`): `PauseSandbox`（默认同步上限 `defaultFastPathPauseTimeout=2m`，轮询退避 `50ms/100ms/250ms/500ms`）写入 `spec.state=Paused` 与 `AnnotationPauseFence` 后同步触发 `CreateCheckpoint`，推进到 `Publishing && LocalConsumable` 或 `Succeeded` 即通过 `PauseAttempt`/`PauseID` CAS 持久化 `status.runtime.checkpoint`，随后释放源 VM（`DeletePausedRuntime` + `ClearAssignment`）进入 `RuntimePublishing`/`RuntimePaused`（确定性失败时先回滚 `spec.state=Running` 并推进 `PauseAttempt` 再解冻源 VM，防止 ABA 误提交）；`ResumeSandbox` 原子写入 `spec.state=Running`、新 `AnnotationAssignment` 与 `CleanupFinalizer` 并以 `CreateCompletionReady` 恢复，候选切换或回滚前先在 Fastlet 侧 Delete+RuntimeGone 墓碑化旧身份并持久化已消耗 `(Attempt, InstanceGeneration, RouteGeneration+1)` 围栏避免后续命中 `ErrorGenerationFenced`，就绪后清空一次性检查点并尽力取消被取代的 `Publishing` 上传。",
+        "Rootfs-Only 定制规格创建与能力版本门控 (`CreateRootfsSandbox` / `Orchestrator.CreateSnapshot`, FSEP-0001/0005): `CreateRootfsSandbox` 支持 `snapshot_name`、`template_name` 或 `RootfsArtifactSource{manifest_ref, artifact_digest}`，限定 Firecracker + `ResourceAware` Pool，校验 `10m~32` CPU 与正整数 MiB 内存覆盖并固化 `AnnotationRootfsBootDigest`；调度和快照下发分别以 `CapabilityRootfsBootCreate` 与 `CapabilityRootfsOnlySnapshots`/`CapabilityNativeRootfsOnlySnapshots` 门控旧版 Fastlet（对尚未收到心跳的 Fastlet 触发一次 `5s` 按需 `refreshFastletObservation`），并由 `ProjectSnapshotStatus` 对产物模式漂移强制 fail-closed (`SnapshotModeDrift`)。",
+        "同步可消费点快照与直接清盘 (`CreateSandboxSnapshot` & `DeleteSnapshotManifest`): `CreateSandboxSnapshot` 执行非对称重入围栏（同 Sandbox 在 `Pending`/`Creating` 期间互斥，同 `templateName` 在全集群未终态前互斥），落盘 `SandboxSnapshot` CR 后直调源 Fastlet 并轮询（`100ms/250ms/500ms/1s`）直至 `Publishing && LocalConsumable` 或 `Succeeded` 返回；`DeleteSnapshotManifest` 同步复用 `SnapshotManifestDeleter` 核验 Pool registry 白名单与活跃消费者后直接删除远端 OCI 制品。",
+        "数据面实时路由解析与 Ed25519 短时凭据 (`ResolveEndpoint`): 实时检查目标 Fastlet 上的运行时与 infra 组件就绪状态，返回 `CENTRAL_PROXY` 或直连 `DIRECT_FASTLET_PROXY` (`http://<PodIP>:5780`) 路由端点，并通过 `routeauth.Issuer` 签发默认 TTL `5m` 的 Ed25519 路由凭据，严格绑定 `Namespace`、`SandboxUID`、`TargetPort`/`ComponentName`、`FastletPodUID`、`AssignmentAttempt` 与 `RouteGeneration`。"
+      ],
+      "metrics": [
+        {
+          "label": "gRPC 服务契约",
+          "value": "17 Unary RPCs (fastpath.v2.FastPathService)"
+        },
+        {
+          "label": "服务端口",
+          "value": "gRPC :9090 / Metrics :9091 / Healthz :5758"
+        },
+        {
+          "label": "Top-K 与候选切换上限",
+          "value": "default k = 3 / maxCreateCandidateAttempts = 32"
+        },
+        {
+          "label": "心跳与失联阈值",
+          "value": "interval 20s (jitter 0.8x~1.2x) / timeout 5s / staleAfter 45s~60s"
+        },
+        {
+          "label": "鉴权与路由凭据 TTL",
+          "value": "Caller JWT <= 1h (skew 30s) / Fastlet JWT 1h / Route Token 5m"
+        },
+        {
+          "label": "同步 Pause 期限与退避",
+          "value": "defaultFastPathPauseTimeout 2m (poll 50ms~500ms)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "api/proto/v2/fastpath.proto",
+          "symbol": "FastPathService",
+          "note": "定义全部 17 个 FastPath Unary RPC、生命周期与快照/路由协议消息"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/controller/main.go",
+          "symbol": "main",
+          "note": "单二进制多角色入口（fastpath/controller/all），装配 gRPC 服务、TokenRequest 认证与心跳循环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastpath/server.go",
+          "symbol": "Server",
+          "note": "实现 CRD-First 两步 IO 创建、Top-K 切换、ResolveEndpoint 与 InvokeHandlerAction"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastpath/auth.go",
+          "symbol": "CallerAuthenticator",
+          "note": "基于 OIDC JWKS 的 Caller SA JWT 校验、server/gateway profile 与命名空间白名单鉴权"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastpath/sandbox_state.go",
+          "symbol": "PauseSandbox",
+          "note": "同步 PauseSandbox 与 ResumeSandbox 状态切换、CAS 围栏与墓碑回滚实现"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastpath/snapshot.go",
+          "symbol": "CreateSandboxSnapshot",
+          "note": "非对称重入围栏、同步等待可消费点快照与直接清盘 RPC 实现"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastpath/rootfs_create.go",
+          "symbol": "CreateRootfsSandbox",
+          "note": "Rootfs-Only 定制 CPU/Memory 覆盖创建与三类制品源解析"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/placement/registry.go",
+          "symbol": "Registry",
+          "note": "内存态 Fastlet 拓扑注册表、Top-K 排序、本地预留、节点故障冷却与亲和调度"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/orchestrator/orchestrator.go",
+          "symbol": "Orchestrator",
+          "note": "协调 FastPath 与 Reconciler 共享的 Fastlet 下发、状态投影与同进程互斥围栏"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/orchestrator/snapshot.go",
+          "symbol": "ProjectSnapshotStatus",
+          "note": "共享快照状态投影、模式漂移 fail-closed 围栏与版本能力门控"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/fastletcontrol/loop.go",
+          "symbol": "Loop",
+          "note": "带抖动的周期 Fastlet 心跳探活、启动首扫与节点级 runtime 恢复探测循环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/assignment/annotations.go",
+          "symbol": "AnnotationAssignment",
+          "note": "Sandbox 权威持久化分配信封、PauseFence 与亲和注解编解码"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/assignment/assignment.go",
+          "symbol": "ProjectAssignmentToStatus",
+          "note": "将持久化分配信封安全投影至 Sandbox status.placement 的乐观锁辅助"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path (implemented)",
+        "FSEP-0003: Fastlet Control Authentication (accepted)",
+        "FSEP-0005: CPU and Memory Overrides for Rootfs-Only Sandbox Creation (draft)",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints (implemented)"
+      ]
+    },
+    {
+      "id": "fsb-reconcilers",
+      "title": "声明式控制循环 (Reconcilers & CRDs)",
+      "subtitle": "Leader-Elected Kubernetes Controllers for Sandbox, Pool, Snapshot & Template CRDs",
+      "layer": "L0",
+      "category": "control",
+      "summary": "以 `--role=controller` 选主模式（`LeaderElectionID: fast-sandbox-reconciler.sandbox.fast.io`）运行四大 Kubernetes Controller，围绕 `sandbox.fast.io/v1alpha2` 四个 CRD（兼容 K8s v1.22+ 无 CEL，由 Go 侧统一强校验）提供异步终态收敛。负责 Sandbox 故障恢复与双时钟暂停保留、Pool 资源装箱扩缩容与协调排空滚动升级、一次性快照追踪与消费者门控清盘，以及黄金镜像构建 Pod 编排。",
+      "mechanisms": [
+        "`sandbox.fast.io/v1alpha2` CRD 契约与 Go 侧强校验 (`api/v1alpha2/validation.go` & `resource_profile.go`): 兼容 K8s v1.22+ 故意不启用 CEL，在 Go 侧统一强制不可变与跨字段规则（`spec.runtime`、`spec.sandboxResources`、`spec.pausedRetention`、`actionHandlers` 禁止删改名、exec `ActionBinding` 不可变及 16 条 / 单条 64KiB / 总量 256KiB 限制）；`ResourceAware` 模式通过 `big.Rat` 精确向上取整推导 requests，按 `commitmentCapacity = defaultRequest * maxSandboxesPerPod` 与 `runtimeEnvelope = max(commitmentCapacity, defaultLimit) + fixedOverhead` 合成 Fastlet 容器资源预算并禁止模板手写 CPU/Memory。",
+        "`SandboxReconciler` 异步收敛、故障策略与 Finalizer 清理 (`sandbox_controller.go`): 默认 4 worker，建立 `status.placement.fastletName` 与 `metadata.annotations.placementAffinityManifestRef` 索引以联动 Watch Fastlet Pod 与 `SandboxSnapshot`（快照 `Succeeded` 即刻清除引导亲和注解）；补齐声明式分配 (`AssignDeclarativeWithAffinity`)、持续投影 12 态 `status.runtime.state` 与 `status.dataPlane.state`、收敛 `actionBindings` (`AcceptedGeneration < Generation`)、执行 `FailurePolicy`（`Manual` 或 `AutoRecreate` 在 `recoveryTimeoutSeconds=60s` 后推进代际重建）、响应 `spec.resetRevision`（RFC3339Nano 精度）重置状态，以及经由 `CleanupFinalizer` 墓碑化清理运行时并每 `1s` 确认 `RuntimeGone`。",
+        "Pause/Resume 状态机、双时钟保留与远端 OCI 兜底探活 (`sandbox_pause.go` & `lifecycle/retention.go`): 驱动 `Ready → Pausing → Publishing → Paused → Resuming → Ready`，严守“先持久化 `status.runtime.checkpoint` 再释放源 VM 与 assignment”屏障；`Publishing` 后台上传轮询由 `100ms→250ms→500ms→1s` 渐增至 `3s~5s`，在生产 Pod 丢失拟标记 `CheckpointPublishLost` 前先执行 `10s` 超时的远端 OCI 探活 (`probeRemoteOCICheckpointResolved` / `ProbeProvisionalCheckpoint`)，若已提交则直接晋升 `Published`；双时钟生命周期在暂停期间挂起 `expireTime` 活跃计时并切换为暂停保留期（默认 `DefaultPausedRetention=90d`、`DefaultPauseTimeout=5m`、`DefaultResumeTimeout=30m`、预释放超时或失败授予一次性 `DefaultPauseRollbackGrace=2m` 宽限）。",
+        "`SandboxPoolReconciler` 不可变配置编译与安全硬化 Pod 物化 (`sandboxpool_controller.go`): 校验运行时 Profile（支持 `container`/`gvisor`/`kata-{qemu,clh,fc,dragonball}`/`firecracker`）与资源契约，为每个 Pool 编译内容寻址不可变 ConfigMap（`<pool>-infra-<rev>`、`<pool>-runtime-<rev>`、`<pool>-settings-<rev>`）与 `<pool>-registry` Secret；生成 Fastlet Pod 时剥离平台保留环境变量、注入 `fastlet-proxy` 边车（数据 `:5780`、指标 `:9093`、验签公钥 `FAST_SANDBOX_ROUTE_VERIFY_PUBLIC_KEY`）、强制关闭 `hostNetwork`/`hostPID`/`automountServiceAccountToken`、按命名空间制备仅具 discovery 权限的 `fast-sandbox-fastlet` SA 并将 1h 投影 Token 仅挂载给 Fastlet 主容器（FSEP-0003），固化 SHA-256 `AnnotationPodTemplateHash`。",
+        "`ResourceAware` 装箱扩缩容与协调排空滚动升级 (`sandboxpool_controller.go`): 同时支持 `LegacySlot` 槽位与 `ResourceAware` 有效容量扩缩容，后者通过确定性最佳适配降序装箱 (`packFastletDemands` / `additionalFastletsForDemands`) 计算增量副本、排除宿主机内存压力节点 (`FreshHostMemoryPressureNodes`) 并遵循 `2m` 启动宽限与 `1m` 缩容稳定窗 (`ScaleDownCandidate`)；滚动升级默认 `maxSurge=1`，排空时先写 `AnnotationDraining`/`DrainID`/`DrainReason` 再下发 `SetDraining`（每 `2s` 复核、默认排空超时 `5m`），确认准入清空且 `ActivePublishingTasks`/`ActiveReapingTasks`/`publishingCheckpointsByPod`/`awaitingAdmissionByFastlet` 全为零后才删旧 Pod，超时且仍承载负载的缩容排空自动取消。",
+        "`SandboxSnapshotReconciler` 一次性快照编排与游离发布追踪 (`sandboxsnapshot_controller.go`): 续接 CR 注解中 W3C traceparent，驱动 `Pending → Creating → Publishing → Succeeded|Failed`，在 `status.triggered` 固化 `(fastletName, fastletPodUid, runtimeInstanceId, instanceGeneration, assignmentAttempt)` 以便源 Sandbox 删除或迁移后仍能持续观测 `Publishing` 任务；强制 `SnapshotPendingDeadline=10m` 与 `SnapshotActiveDeadline=45m`，终态本地记录清理最多重试 `maxTerminalAckRetries=5` 次，支持 `ttlSecondsAfterFinished` 自动回收（默认以 `AnnotationSnapshotRetainArtifact=\"true\"` 保留远端制品，除非显式开启 `deleteManifestOnTTL=true`）。",
+        "消费者门控的远端快照清理 (`snapshot_manifest_deleter.go`): `sandbox.fast.io/snapshot-cleanup` Finalizer 委托 `SnapshotManifestDeleter`（最大并发 `defaultMaxConcurrentDeletes=8`、线性强一致读取分页 `500`）先核验 `<pool>-registry` Secret 归属与 registry 白名单，再结合索引缓存与 `DurableReader` 检查 `Sandbox.spec.image`、活跃 `checkpoint.manifestRef`、非终态子快照 (`AnnotationSnapshotSourceImage`) 及 owner 快照；存在活跃消费者则 fail-closed 返回 `ErrSnapshotManifestInUse`（`30s` 兜底重试并由 Sandbox 删除与子快照终态 Watch 立即唤醒），删除未终态快照时先取消在途 `Publishing` 上传，最后调用 `ocitemplate.DeletePair`。",
+        "`SandboxTemplateReconciler` 最小权限构建 Pod 调度 (`sandboxtemplate_controller.go`): 每次 Reconcile 通过 `artifactstore.Loader` 实时读取共享存储配置（未配置时每 `1m` 重试），自动制备并漂移修正命名空间内最小权限 RBAC（`sandbox-template-builder` SA + 仅允许 `pods/patch` 的 Role），创建确定性特权构建 Pod `<template>-build-<gen>`（`activeDeadlineSeconds=7200`、`podPendingTimeout=10m`、`BuildTTL=24h`），挂载 `/dev/kvm`、`/dev/net/tun`、宿主机内核 `/opt/fast-sandbox/firecracker/kernels` 及单键 `egressMitmCertificate`，按 `max(4Gi, mem+1Gi)` 与 `max(10Gi, rootfs+mem[overlaybd×2]+2Gi)` 预算内存/临时存储，即时清理旧代构建 Pod 并消费完成注解回写模板状态。"
+      ],
+      "metrics": [
+        {
+          "label": "托管 CRD 与版本兼容",
+          "value": "4 CRDs (sandbox.fast.io/v1alpha2, K8s v1.22+ 无 CEL)"
+        },
+        {
+          "label": "选主标识",
+          "value": "fast-sandbox-reconciler.sandbox.fast.io"
+        },
+        {
+          "label": "Sandbox 并发与恢复默认",
+          "value": "workers = 4 / recoveryTimeoutSeconds = 60s"
+        },
+        {
+          "label": "双时钟 Pause / Retention",
+          "value": "Pause 5m / Grace 2m / Resume 30m / Retention 90d"
+        },
+        {
+          "label": "Pool 排空与缩容窗口",
+          "value": "drainRequeue 2s / drainTimeout 5m / startupGrace 2m / scaleDown 1m"
+        },
+        {
+          "label": "Snapshot / Builder 期限",
+          "value": "Snapshot Pending 10m / Active 45m; Builder Deadline 2h / TTL 24h"
+        },
+        {
+          "label": "远端 Manifest 并发清盘",
+          "value": "defaultMaxConcurrentDeletes = 8 / durablePage = 500"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/sandbox_types.go",
+          "symbol": "Sandbox",
+          "note": "Sandbox CRD 规范、12 态 RuntimeState、CheckpointStatus 与 ActionBinding 定义"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/sandboxpool_types.go",
+          "symbol": "SandboxPool",
+          "note": "SandboxPool CRD 规范、多运行时枚举、infraComponents 与 actionHandlers 定义"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/sandboxtemplate_types.go",
+          "symbol": "SandboxTemplate",
+          "note": "SandboxTemplate CRD 规范、Firecracker 规格默认值与输出格式定义"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/sandboxsnapshot_types.go",
+          "symbol": "SandboxSnapshot",
+          "note": "SandboxSnapshot CRD 规范、SnapshotTrigger 固化身份与 TTL 清理字段"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/resource_profile.go",
+          "symbol": "ResolveFastletCapacity",
+          "note": "ResourceAware 精确有理数超卖推导、Fastlet 容量包络与配置哈希计算"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "api/v1alpha2/validation.go",
+          "symbol": "ValidateResourceContract",
+          "note": "K8s v1.22+ 无 CEL 环境下的跨字段校验、不可变规则与大小限制"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/sandbox_controller.go",
+          "symbol": "SandboxReconciler",
+          "note": "Sandbox 异步状态收敛、故障重建策略、ResetRevision 与 Finalizer 清理"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/sandbox_pause.go",
+          "symbol": "reconcilePublishingPause",
+          "note": "Pause/Resume 状态机、后台上传追踪与生产 Pod 丢失后的远端 OCI 兜底探活"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/lifecycle/retention.go",
+          "symbol": "RetentionConfig",
+          "note": "活跃 expireTime 与暂停 pausedRetention 双时钟计算及一次性回滚宽限"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/sandboxpool_controller.go",
+          "symbol": "SandboxPoolReconciler",
+          "note": "不可变 ConfigMap 编译、安全硬化 Fastlet Pod 物化、装箱扩缩容与协调排空升级"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/sandboxsnapshot_controller.go",
+          "symbol": "SandboxSnapshotReconciler",
+          "note": "一次性快照生命周期驱动、游离 Publishing 追踪、超时控制与 TTL 回收"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/snapshot_manifest_deleter.go",
+          "symbol": "SnapshotManifestDeleter",
+          "note": "Pool registry 白名单校验、线性一致活跃消费者检查与并发安全清盘"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/controlplane/reconciler/sandboxtemplate_controller.go",
+          "symbol": "SandboxTemplateReconciler",
+          "note": "最小权限构建 RBAC 制备、特权构建 Pod 资源预算与注解回传消费"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path (implemented)",
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection (implemented)",
+        "FSEP-0003: Fastlet Control Authentication (accepted)",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints (implemented)"
+      ]
+    },
+    {
+      "id": "artifact-registry",
+      "title": "制品存储与模板构建 (Artifact Store & OCI Builder)",
+      "subtitle": "S3 Native Artifact Store, OverlayBD OCI Registry Protocol & Golden-Image Builder",
+      "layer": "L0",
+      "category": "storage",
+      "summary": "定义贯穿控制面、节点运行时与镜像构建的统一 Firecracker 制品契约 (`VMManifest`)，覆盖原生 S3 对象存储 (`internal/artifactstore`) 与 OverlayBD OCI 镜像仓库 (`internal/ocitemplate`) 双后端。`cmd/sandboxtemplate-builder` 在最小权限特权构建 Pod 中执行源镜像拉取、安全根文件系统注入、实机 Firecracker 冷启/快照验证与原子发布。",
+      "mechanisms": [
+        "零重启共享存储配置发现 (`artifactstore.Loader`): 集群级对象存储配置存于 `fast-sandbox-artifact-store` ConfigMap 并由 kubelet 投影至 `/etc/fast-sandbox/artifact-store`（键为 `store=s3://bucket/prefix` 与可选 `endpoint`）；`Loader.Load()` 不缓存内存而按次读取投影文件，修改 ConfigMap 后无需重启 controller、runtime-agent 或 builder 即对下一次调用生效。",
+        "跨后端统一 `VMManifest` 契约 (`internal/artifacts/manifest.go`): `schemaVersion: 1`、`runtime: \"firecracker\"` 在 Native S3 与 OCI 路径共用，描述 `machine`、`kernel` (`version`/`sha256`/`cmdline`)、`guestControl` (`fsb-freeze-v1` over vsock)、`guestNetwork`、`compatibility`（架构、CPU 厂商/FMS、`CPUTemplate`: `T2` [Intel Skylake/Cascade/Ice Lake] / `T2A` [AMD EPYC Milan] / `none` [精确 FMS]、Firecracker `1.16.1`/`1.17.0` 及宿主机内核）、`freePageReporting`、`memorySnapshot`（`Full` | `Diff`，默认 Diff 且可由 `FAST_SANDBOX_DISABLE_DIFF_MEMORY_SNAPSHOT` 关闭）、`lineage` 与 `platform`（`snapshotMode: \"rootfsOnly\"`、`resourceLimits`、`egressMitmCA`、`checkpoint` 及 `stateFiles`: `vault.json` ≤ 4MiB / `policy.json` ≤ 1MiB）。",
+        "Native S3 内容寻址布局与顺序提交 (`cmd/sandboxtemplate-builder/publish.go` & `manifest.go`): 按 `<store>/<sha256(manifest)[:16]>/{rootfs.ext4, [vmstate.snap, memory.snap], SHA256SUMS, manifest.json}` 组织对象，索引写入 `index/<sha256(key)>.json`（verbatim raw SHA-256 `ImageIndexKey`；检查点使用私有 `checkpoint:sha256:<digest>` 且不写索引）；严格遵循 blobs + `SHA256SUMS` → `manifest.json` → `index/*.json` 提交次序（3 次重试、起始 `2s` 指数退避，启用 `AWS_REQUEST_CHECKSUM_CALCULATION=when_required`）。",
+        "OCI 双制品形态 — Pair 与 RootfsOnly 单镜像 (`internal/ocitemplate/pair.go` & `rootfs_metadata.go`, FSEP-0001): `oci://` 下 Full 与 Checkpoint 以 `<id>_rootfs` + `<id>_snapfiles` 成对发布（`_snapfiles` 作为原子发布点，经 `io.fast-sandbox.template.id` 关联，用 `io.fast-sandbox.sandbox.{uid,namespace}` + `io.fast-sandbox.checkpoint.id` 锁定检查点归属，用 `io.fast-sandbox.{rootfs,snapfiles}.base-layers` 保留共享底层边界）；`RootfsOnly` 仅发布单镜像 `<id>_rootfs`，携带 `io.fast-sandbox.rootfs-metadata=v1` 与 `io.fast-sandbox.rootfs-metadata.snapshot-id` 注解并将经完整性校验的 `RootfsMetadata`（`manifest.json` ≤ 1MiB + `stateFiles` ≤ 5MiB）内嵌于 OCI config `io.fast-sandbox.rootfs-only.v1`（config 上限 `MaxRootfsConfigBytes=8MiB`）。",
+        "两阶段预发布、跨库 Blob Mount 与不可变标签 (`internal/ocitemplate/registry.go`, FSEP-0007): 拆分为本地预计算字节完全一致 manifest 与 `@sha256:` 摘要的 `PreparePublish` 阶段及后台上传的 `PushPrepared` 阶段，使本地消费可在上传完成前零等待启动；上传阶段并发探测继承层并缓存已确认远端 blob，优先元数据跨库 `Mount`，回退至 `localBlobCacheDir`（修复链式快照缺块）或跨库流式复制；强制先推齐全部 blobs 再提交 manifest tag（避免取消产生孤立 `_rootfs` tag），并通过 `pushImmutableManifest` 保证写一次不可变。",
+        "安全清盘与临时检查点远端探活 (`ocitemplate.DeletePair` & `ProbeProvisionalCheckpoint`): `DeletePair` 严格校验摘要及归属注解（拒绝按普通快照口径删除带 checkpoint 归属注解的制品），固定先删 `_rootfs` 再删 `_snapfiles` 且不删共享 blobs（交由仓库 GC）以保障中断可重试；支持解析 `oci-provisional://<podUID>/<registry>/<repo>:<snapshotID>` 并在生产 Pod 丢失时探测远端提交结果。",
+        "Native 黄金镜像构建与实机快照验证 (`cmd/sandboxtemplate-builder/native.go`, `inject.go`, `snapshot_stage.go`): 特权构建 Pod 内依次执行 `pullOCILayout`（锁定 `linux/amd64` 或离线 `SANDBOX_TEMPLATE_IMAGE_TAR`）→ `oci2rootfs` + `e2fsck -fy` → `injectRuntime`（使用 `os.OpenRoot` 防 symlink/hardlink 逃逸，注入 `fsb-guest-control`、`/opt/opensandbox` execd 资产、静态 `busybox`、`/usr/local/sbin/sandbox-init`、`/etc/sandbox-init.env`、`/etc/resolv.conf` 与 PEM-only MITM CA）→ 自执行 `snapshot-stage`（建 `fc-build-tap`、通过 `firecrackervmm.Resolve` 选定 VMM，按 `T2`/`T2A` 模板启动 Firecracker 等 `SANDBOX_READY` 并探测 vsock freeze/thaw；`Full` 导出 `/snapshot/create` 并恢复校验 `SANDBOX_HEARTBEAT`，`RootfsOnly` 在稀疏副本冷启验证保持原 `rootfs.ext4` 洁净）→ `stageManifest` → `publish` → 回写 Pod 注解。",
+        "OverlayBD OCI 黄金镜像构建流水线 (`cmd/sandboxtemplate-builder/oci_template.go` & `source.go`): 校验目标仓库与 `SANDBOX_TEMPLATE_BUILD_ID` UUID、生成仅含基础认证的 `.dockerconfigjson`、`prepareOCISource` 仅读取源镜像元数据与 execd 资产而不全量拉层、准备运行时注入目录与 `manifest-extra.json`，调度 `fsb-vm build`（串联 `/usr/local/bin/convertor` 与 Firecracker）及 `fsb-vm push` 发布 `<uuid>_rootfs` + `<uuid>_snapfiles` 并通过最小 `pods/patch` 权限回写 `sandbox.fast.io/manifest-ref` 与 `sandbox.fast.io/artifact-digest`。"
+      ],
+      "metrics": [
+        {
+          "label": "Manifest 版本与目标平台",
+          "value": "VMManifest schemaVersion=1 / linux/amd64"
+        },
+        {
+          "label": "Firecracker 规格上限",
+          "value": "VMM 1.16.1~1.17.0 / max 32 vCPU / min 128MiB / T2, T2A, none"
+        },
+        {
+          "label": "RootfsOnly 元数据上限",
+          "value": "manifest.json <= 1MiB / OCI config <= 8MiB (vault <= 4MiB, policy <= 1MiB)"
+        },
+        {
+          "label": "默认模板资源规格",
+          "value": "1 vCPU / 2Gi RAM / 30Gi rootfs / warmup 60s"
+        },
+        {
+          "label": "S3 提交重试与快照 API 超时",
+          "value": "3 retries (2s exp backoff) / apiTimeout 5m"
+        },
+        {
+          "label": "共享存储实时挂载路径",
+          "value": "/etc/fast-sandbox/artifact-store (zero-restart live read)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/artifactstore/artifactstore.go",
+          "symbol": "Loader",
+          "note": "零重启按次读取 kubelet 投影的 fast-sandbox-artifact-store ConfigMap"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/artifacts/manifest.go",
+          "symbol": "VMManifest",
+          "note": "Native S3 与 OCI 共用的 Firecracker 快照/模板元数据及兼容性契约"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/ocitemplate/registry.go",
+          "symbol": "ProvisionalCheckpointRef",
+          "note": "两阶段 OCI 预发布/推送、跨库 Blob Mount、安全清盘与临时检查点远端探活"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/ocitemplate/pair.go",
+          "symbol": "ValidatePairID",
+          "note": "_rootfs/_snapfiles 配对命名规则、归属注解与共享基础层边界定义"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/ocitemplate/rootfs_metadata.go",
+          "symbol": "RootfsMetadata",
+          "note": "FSEP-0001 RootfsOnly 单镜像内嵌 VMManifest 与 stateFiles 校验编解码"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/main.go",
+          "symbol": "selectBuildVMM",
+          "note": "黄金镜像构建器入口、多版本 Firecracker VMM 解析与双流水线分派"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/native.go",
+          "symbol": "buildNativeTemplate",
+          "note": "Native 对象存储模板构建端到端流水线编排"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/oci_template.go",
+          "symbol": "buildOCITemplate",
+          "note": "OverlayBD OCI 模板构建流水线，串联 fsb-vm build 与 fsb-vm push"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/snapshot_stage.go",
+          "symbol": "stageBootAndSnapshot",
+          "note": "自执行 snapshot-stage 实机启动 Firecracker、探测 vsock freeze/thaw 与快照/恢复验证"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/inject.go",
+          "symbol": "injectRuntime",
+          "note": "基于 os.OpenRoot 防逃逸的 Guest 运行时、execd 与 MITM CA 根文件系统注入"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/source.go",
+          "symbol": "prepareOCISource",
+          "note": "固定 linux/amd64 平台的源镜像元数据读取、OCI 布局拉取与 execd 资产提取"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/manifest.go",
+          "symbol": "stageManifest",
+          "note": "采集主机兼容性、内核摘要与文件校验和并生成 VMManifest 与 SHA256SUMS"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/publish.go",
+          "symbol": "publish",
+          "note": "按 blobs → manifest → index 严格次序向 S3 对象存储原子发布模板制品"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path (implemented)",
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection (implemented)",
+        "FSEP-0004: Chunked Snapshot Transfer (draft)",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints (implemented)"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "fastpath-to-reconcilers-intent",
+      "from": "fsb-fastpath",
+      "to": "fsb-reconcilers",
+      "protocol": "K8s API / CRD Annotations",
+      "category": "control",
+      "label": "持久化意图与分配信封交接",
+      "detail": "FastPath 在 Create、Pause、Resume、Snapshot 首步即向 K8s 持久化 Sandbox/SandboxSnapshot CR 与 AnnotationAssignment/PauseFence，超时、结果不明确或后台 Publishing 上传无缝交由 Reconciler 异步收敛。"
+    },
+    {
+      "id": "reconcilers-to-fastpath-topology",
+      "from": "fsb-reconcilers",
+      "to": "fsb-fastpath",
+      "protocol": "K8s Watch / Informer Cache",
+      "category": "control",
+      "label": "Pool 拓扑、排空态与快照状态同步",
+      "detail": "SandboxPoolReconciler 编排的 Fastlet Pod、修订版哈希与排空注解，以及 SandboxSnapshotReconciler 推进的快照终态经 Informer 同步至 FastPath 的 placement.Registry 与 RouteCache 支撑亲和与容量调度。"
+    },
+    {
+      "id": "reconcilers-to-artifact-build",
+      "from": "fsb-reconcilers",
+      "to": "artifact-registry",
+      "protocol": "K8s Pod / ConfigMap / S3 / OCI",
+      "category": "storage",
+      "label": "模板构建调度与制品坐标回传",
+      "detail": "SandboxTemplateReconciler 实时读取 artifactstore ConfigMap 并创建特权 sandboxtemplate-builder Pod，构建完成并发布至 S3 或 OCI 仓库后读取 Pod 注解中的 manifest-ref 与 artifact-digest 更新模板状态。"
+    },
+    {
+      "id": "reconcilers-to-artifact-cleanup-probe",
+      "from": "fsb-reconcilers",
+      "to": "artifact-registry",
+      "protocol": "OCI Registry (ORAS HTTPS/HTTP)",
+      "category": "storage",
+      "label": "消费者门控清盘与检查点远端探活",
+      "detail": "SnapshotManifestDeleter 在确认无活跃消费者后调用 ocitemplate.DeletePair 删除远端 _rootfs/_snapfiles，SandboxReconciler 在生产 Pod 丢失时调用 ProbeProvisionalCheckpoint 探测远端防止误判检查点丢失。"
+    },
+    {
+      "id": "fastpath-to-artifact-manifest-ops",
+      "from": "fsb-fastpath",
+      "to": "artifact-registry",
+      "protocol": "OCI Registry (ORAS) / Manifest Refs",
+      "category": "storage",
+      "label": "同步清盘与制品源解析",
+      "detail": "FastPath 的 DeleteSnapshotManifest 经 SnapshotManifestDeleter 同步清理远端 OCI 制品，CreateSandbox 与 CreateRootfsSandbox 依据 oci:// 制品契约与 ImageIndexKey 解析快照/模板引用及本地消费亲和。"
+    }
+  ]
+}

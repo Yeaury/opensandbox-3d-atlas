@@ -1,0 +1,132 @@
+:root {
+  --bg-panel: rgba(9, 15, 27, 0.86);
+  --bg-elevated: rgba(17, 27, 46, 0.92);
+  --bg-hover: rgba(30, 48, 78, 0.72);
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(56, 189, 248, 0.4);
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #64748b;
+  --accent: #22d3ee;
+  --accent-soft: rgba(34, 211, 238, 0.14);
+  --hud-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --scene-bg: #060a13;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--scene-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Custom sleek scrollbars for HUD panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+.hud-glass {
+  background: var(--bg-panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--hud-shadow);
+  user-select: none;
+}
+
+.hud-selectable {
+  user-select: text;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: all 140ms ease;
+}
+
+.hud-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.hud-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* Spatial 3D Floating Label (1:1 crisp native screen pixels) */
+.spatial-label {
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 150ms ease;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+}
+
+.spatial-label.compact {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.spatial-label-title {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.spatial-label-sub {
+  font-size: 9px;
+  opacity: 0.82;
+  font-family: var(--font-mono);
+}

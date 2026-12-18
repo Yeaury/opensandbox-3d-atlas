@@ -1,0 +1,932 @@
+{
+  "domainId": "osb-platform",
+  "repo": "OpenSandbox",
+  "entities": [
+    {
+      "id": "sdk-clients",
+      "title": "SDKs / CLI / MCP",
+      "subtitle": "Multi-Language Client & Agent Surface",
+      "layer": "L0",
+      "category": "control",
+      "summary": "面向 AI Agent 与开发者的统一接入层，涵盖 5 种语言 SDK（Python、TypeScript/JS、Kotlin/Java、Go、C#）、Code-Interpreter SDK、MCP Server 及 osb CLI。基于四份 OpenAPI 3.1 契约自动生成底层协议代码，并在手写适配层封装 origin 感知路由、重试传输与客户端暖池。",
+      "mechanisms": [
+        "四份 OpenAPI 3.1 规范作为唯一契约源：specs/sandbox-lifecycle.yml（v0.1.0，认证头 OPEN-SANDBOX-API-KEY）、specs/execd-api.yaml（v1.0.0，44772 端口，X-EXECD-ACCESS-TOKEN）、specs/egress-api.yaml（v0.1.0，18080 端口，OPENSANDBOX-EGRESS-AUTH）及 diagnostic-api.yml",
+        "双创建与快照编排：Sandbox.create() 支持容器镜像、snapshot_id 恢复与 extensions.poolRef 暖池借用；Sandbox.create_from_template() 面向 FSB 黄金镜像模板创建并可声明 lifecycle.idlePolicy（OSEP-0024），同时支持 mode=\"full\"|\"rootfsOnly\" 快照创建",
+        "Origin 感知自动分流：根据服务端响应头 OPEN-SANDBOX-ORIGIN（template vs unknown）自动切换 egress 策略与 Credential Vault 调用路径——容器沙箱直连 sidecar 18080，FSB/模板沙箱走 Lifecycle Server 中继（/sandboxes/{sandboxId}/networkpolicy、/credential-vault）",
+        "高韧性传输层（OSEP-0017）：ConnectionConfig 组合 RetryAsyncTransport 与 RetryPolicy（含 SSE 唤醒超时重试）、跨源重定向剥离 OPEN-SANDBOX-*/OPENSANDBOX-* 敏感头，以及内置 LRU 端点缓存（默认 TTL 600s、上限 1024 条）",
+        "细粒度执行与安全接口：暴露 files_with_identity(uid, gid)（调用 /v1/filesystem/{uid}/{gid}/*）、isolation 隔离会话 API（OSEP-0013）、get_signed_endpoint(port, expires) 签名端点（OSEP-0011）与 credential_vault 凭据句柄",
+        "客户端分布式暖池（OSEP-0005 / OSEP-0021）：JS/TS 导出 ./pool-redis、./resolver-auth，Kotlin/Java 提供 :sandbox-pool-redis，通过 Redis 维护异步预热沙箱池以降低高并发冷启动延迟",
+        "osb CLI 与 MCP 扩展：opensandbox-cli 通过 Click BannerGroup 集成 11 组内置命令（含 WebSocket PTY osb terminal）、opensandbox.cli.plugins 插件入口及 6 套内置 Coding Agent Skills；opensandbox-mcp 封装 MCP 工具面"
+      ],
+      "metrics": [
+        {
+          "label": "SDK 与工具覆盖",
+          "value": "5 语言 SDK + Code-Interpreter + MCP + osb CLI"
+        },
+        {
+          "label": "核心包版本",
+          "value": "v1.3.1 (Python / @alibaba-group/opensandbox)"
+        },
+        {
+          "label": "默认超时与就绪轮询",
+          "value": "request_timeout=30s / ready_timeout=30s / poll=200ms"
+        },
+        {
+          "label": "端点缓存默认值",
+          "value": "TTL 600s / max 1024 entries"
+        },
+        {
+          "label": "默认数据面端口",
+          "value": "execd 44772 / egress 18080"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "specs/sandbox-lifecycle.yml",
+          "symbol": "OpenAPI 3.1 Lifecycle Spec",
+          "note": "沙箱生命周期、模板创建、快照、策略与凭据中继统一契约"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "specs/execd-api.yaml",
+          "symbol": "OpenAPI 3.1 Execd Spec",
+          "note": "命令/代码执行、文件读写监控、PTY 与隔离会话协议契约"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "specs/egress-api.yaml",
+          "symbol": "OpenAPI 3.1 Egress Spec",
+          "note": "FQDN 出口策略与 Credential Vault API 契约"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/python/src/opensandbox/sandbox.py",
+          "symbol": "Sandbox",
+          "note": "Python SDK 主入口，实现 origin 感知路由、模板创建与 Vault/Isolation 封装"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/python/src/opensandbox/config/connection.py",
+          "symbol": "ConnectionConfig",
+          "note": "封装 RetryAsyncTransport、RetryPolicy 与端点缓存配置"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/javascript/package.json",
+          "symbol": "@alibaba-group/opensandbox",
+          "note": "TypeScript SDK v1.3.1 包定义及 pool-redis/resolver-auth 子导出"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "cli/src/opensandbox_cli/main.py",
+          "symbol": "cli / BannerGroup / load_plugin_commands",
+          "note": "osb CLI 主入口与 entry-point 插件加载机制"
+        }
+      ],
+      "proposals": [
+        "OSEP-0005: Client-Side Sandbox Pool",
+        "OSEP-0011: Secure Access on GetEndpoint and Signed Endpoint",
+        "OSEP-0013: Isolated Execution API",
+        "OSEP-0017: Resilient SDK Transport",
+        "OSEP-0021: Scalable Asynchronous Client-Side Pool Warmup",
+        "OSEP-0024: Auto-Pause and Wake-on-Access for Fast Sandbox",
+        "OSEP-0033: Native OAuth 2.1 Resource-Server Support for OpenSandbox MCP"
+      ]
+    },
+    {
+      "id": "osb-server",
+      "title": "OpenSandbox Server",
+      "subtitle": "Unified Lifecycle Control Plane & FSB Adapter",
+      "layer": "L0",
+      "category": "control",
+      "summary": "统一生命周期控制面 FastAPI 服务，通过 CompositeSandboxService 将请求路由到 Kubernetes 容器后端或 Fast-Sandbox 微虚拟机后端。同时承载 FSB FastPath v2 gRPC 集成、无状态路由签发、Egress/Credential Vault 乐观锁中继、空闲自动暂停清扫与访问续期消费。",
+      "mechanisms": [
+        "双后端复合路由（CompositeSandboxService）：create_sandbox 根据 templateId 或 snapshot 归属 backend==\"fsb\" 分流至 FastSandboxService，其余交由 KubernetesSandboxService（BatchSandboxProvider / AgentSandboxProvider）；创建后按 sandbox_id.startswith(\"fsb-\") 分发",
+        "FastPath v2 gRPC 客户端与调用方认证（OSEP-0032）：FastPathClient 提供同步 + 每事件循环 grpc.aio 双通道（默认 fast-sandbox-fastpath.opensandbox.svc:9090，checkpoint 超时 120s），TokenSource 调用 K8s TokenRequest 签发 audience=\"fast-sandbox-fastpath\"、3600s TTL 的短期 JWT，配合 CA 热重载与旧通道优雅排空",
+        "FSB 创建映射与资源超卖（OSEP-0026 / OSEP-0028）：create_mapping.py 以 fsb-<uuid> 作为 request_id 幂等键并始终种子化 egress action_bindings（默认 DEFAULT_ALLOW_POLICY）；通过 PoolCRReader（403 时回退 FastPath GetPool）识别 ResourceAware 池并透传 resources.limits（CPU>=10m），rootfsOnly 快照创建改调 CreateRootfsSandbox RPC",
+        "零 RPC 无状态路由令牌（endpoint.py）：本地用 HMAC-SHA256（16 字节截断，标签 opensandbox-fsb-route-v1）生成 f1.<b64url(ns)>.<b64url(id)>.<port>.<kid>.<b64url(mac)>，支持 Header（OpenSandbox-Ingress-To）、URI 及单命名空间通配域名模式",
+        "Egress 与 Credential Vault 中继（OSEP-0022）：policy_relay.py 与 vault.py 经 FastPath InvokeHandlerAction 中继 /policy/{uid}、/vault/{uid} 及 v2 /vault-state/{uid}（sandbox.fast.io/vault-writer/v2 携带 {lineage, sequence} 状态令牌），以 64 分片进程内锁与 expectedRevision 乐观锁防并发覆盖，sanitize_full_revision 剥离明文凭据确保服务端零落盘",
+        "异步快照运行时（snapshot_runtime.py）：采用非阻塞 Path B（CreateSandboxSnapshot + Watch sandboxsnapshots.sandbox.fast.io/v1alpha2），提供 24h（86400s）终态 CR 安全兜底 TTL，并在提前回收 CR 前探测对端 DeleteSnapshotManifest 支持以保留底层镜像制品（retain_artifact=True）",
+        "空闲自动暂停清扫器（OSEP-0024）：IdlePauseSweeper 通过分布式锁（opensandbox:idlep:lock）、Redis 活跃键分片 MGET（500 沙箱/批）与未知活跃墓碑（opensandbox:idlep:unknown），结合 _FairCandidateQueue 跨命名空间公平调度及可选 HTTP activeProbe，发起幂等键 idlepause-{id}-{gen} 的 PauseSandbox",
+        "续期意图消费与可观测中间件（OSEP-0009 / OSEP-0014 / OSEP-0029）：RenewIntentConsumer 合并 Redis BRPOP 与进程内代理续期意图并按沙箱加锁节流；main.py 挂载多租户认证（File/ConfigMap/HTTP TenantProvider）、并发限流、OTel 追踪、/jwks（ES512 公钥）及 SQLite/PostgreSQL 快照与生命周期审计仓库（审计连接池上限 5）"
+      ],
+      "metrics": [
+        {
+          "label": "FastPath 默认地址与超时",
+          "value": "port 9090 / checkpoint timeout 120s"
+        },
+        {
+          "label": "TokenRequest 短期 JWT",
+          "value": "TTL 3600s / backoff 1-30s"
+        },
+        {
+          "label": "Vault / Policy 并发锁分片",
+          "value": "64 shards + optimistic revision fencing"
+        },
+        {
+          "label": "IdlePause 扫描周期与批量",
+          "value": "interval 15s / MGET 500 sandboxes per chunk"
+        },
+        {
+          "label": "快照 CR 安全 TTL",
+          "value": "24h (86400s)"
+        },
+        {
+          "label": "审计库连接池上限",
+          "value": "max pool size 5 (PostgreSQL)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/main.py",
+          "symbol": "app / lifespan / _build_tenant_provider",
+          "note": "FastAPI 启动生命周期、中间件链、多租户与 JWKS 挂载"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/composite_service.py",
+          "symbol": "CompositeSandboxService",
+          "note": "容器后端与 Fast-Sandbox 后端的统一路由分发器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/service.py",
+          "symbol": "FastSandboxService",
+          "note": "FSB 沙箱全生命周期、策略/凭据中继与快照服务实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/fastpath_client.py",
+          "symbol": "FastPathClient",
+          "note": "同步与异步 grpc.aio FastPath v2 客户端及 TLS 热重载"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/auth.py",
+          "symbol": "TokenSource / CredentialInterceptor",
+          "note": "OSEP-0032 K8s TokenRequest JWT 签发与 gRPC 鉴权拦截器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/create_mapping.py",
+          "symbol": "map_create_request / map_template_create_request",
+          "note": "FSB 创建参数映射、ResourceAware 超卖校验与默认 egress 种子化"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/endpoint.py",
+          "symbol": "build_endpoint",
+          "note": "零 RPC 本地签发 f1. HMAC-SHA256 FSB 路由令牌"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/vault.py",
+          "symbol": "relay_create / relay_patch / sanitize_full_revision",
+          "note": "Credential Vault v1/v2 状态中继、64 分片加锁与零落盘脱敏"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/snapshot_runtime.py",
+          "symbol": "FastSandboxSnapshotRuntime",
+          "note": "FSB 异步快照 Watch 运行时与 24h CR 回收治理"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/idle_pause/sweeper.py",
+          "symbol": "IdlePauseSweeper / _FairCandidateQueue",
+          "note": "OSEP-0024 多副本分布式空闲暂停清扫与跨命名空间公平调度"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/renew_intent/consumer.py",
+          "symbol": "RenewIntentConsumer",
+          "note": "OSEP-0009 Redis 与进程内访问续期意图统一消费者"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/repositories/snapshots/factory.py",
+          "symbol": "create_snapshot_repository",
+          "note": "SQLite 与 PostgreSQL 快照元数据持久层工厂"
+        }
+      ],
+      "proposals": [
+        "OSEP-0007: Fast Sandbox Runtime Support",
+        "OSEP-0009: Auto-Renew Sandbox on Ingress Access",
+        "OSEP-0011: Secure Access on GetEndpoint and Signed Endpoint",
+        "OSEP-0012: Credential Vault and Credential Proxy",
+        "OSEP-0014: Multi-Tenancy Support for Kubernetes Runtime",
+        "OSEP-0022: Multi-Sandbox Egress Control Plane",
+        "OSEP-0024: Auto-Pause and Wake-on-Access for Fast Sandbox",
+        "OSEP-0026: Resource Oversubscription Accounting for Fast Sandbox",
+        "OSEP-0028: CPU and Memory Overrides for Rootfs-Only Sandbox Creation",
+        "OSEP-0029: Optional PostgreSQL Sandbox Lifecycle History",
+        "OSEP-0032: FastPath Caller Authentication"
+      ]
+    },
+    {
+      "id": "osb-ingress",
+      "title": "OpenSandbox Ingress",
+      "subtitle": "Multi-Protocol Proxy, Route Verifier & Wake-on-Access Gateway",
+      "layer": "L0",
+      "category": "dataplane",
+      "summary": "统一南北向数据面代理网关，在单监听端口上支持 HTTP/1.1、RFC 6455 WebSocket 及 h2c gRPC 透明转发。同时承担双后端路由验证与解析、陈旧路由自愈重试、按需唤醒暂停态 FSB 沙箱以及访问活跃度/续期意图遥测上报。",
+      "mechanisms": [
+        "多协议单端口反向代理：支持 HTTP/1.1、WebSocket（单帧上限 64 MiB，优雅停机发送 1001 GoingAway 排空）与可选 h2c HTTP/2（--h2c-enabled），统一配置 ReadHeaderTimeout=30s，并暴露 /status.ok 与影子 TCP 探测接口 /status.ok/network-readiness",
+        "双模式寻址与密码学验签：兼容 ModeHeader（OpenSandbox-Ingress-To 或通配 Host）与 ModeURI（/<sandbox-id>/<port>/<path>）；分别由 signature.Verifier 校验 OSEP-0011 容器签名路由（<id>-<port>-<expires_b36>-<hex8><kid>）和 routescope.Verifier 校验 FSB f1. HMAC-SHA256 路由令牌",
+        "控制头清洗与 hop-by-hop 防绕过：转发前剥离 OpenSandbox-* 及客户端伪造的 X-Fast-Sandbox-Route-Credential 头，并保护注入的路由凭据与 Trace 头不被客户端 Connection 头恶意清除",
+        "复合后端解析与 FastPath 懒缓存：CompositeProvider 按 RouteKindLegacy 与 RouteKindFastSandbox 分别委派 BatchSandboxProvider（Informer）与 FastSandboxProvider；后者通过 FastPath v2 ResolveEndpoint 获取 CENTRAL_PROXY 或 DIRECT_FASTLET_PROXY 目标，内置 inflight single-flight 合并与凭据到期前 5s 提前驱逐缓存，且拒绝直连端口 18080（ErrTargetUnsupported）",
+        "陈旧路由检测与连接前重试：serveWithDialRetry 识别 Fastlet 返回的 X-Fast-Sandbox-Proxy-Error（stale_route / credential_rejected / route_unavailable）或建连前拨号失败，调用 InvalidateIfCurrent 条件失效缓存并刷新重连一次，必要时转入 wakeReplay 流程",
+        "按需唤醒（Wake-on-Access，OSEP-0024）：Waker 在命中暂停态 FSB 沙箱时先查 FastPath GetSandbox 与 CR sandbox.opensandbox.io/idle-policy（fail-safe 拒绝策略），经有界停靠队列（DefaultParkMax=1024）与并发恢复许可（DefaultRestoreMax=256）把同沙箱并发请求合并为单次 flight 调用 ResumeSandbox，就绪后自动回放已缓冲请求",
+        "活跃度记录与自动续期遥测（OSEP-0009 / OSEP-0024）：代理命中后通过 Redis 节流上报活跃时间戳（供 IdlePauseSweeper 消费，支持 SkipActivity 绕过）与续期意图队列（支持 OpenSandbox-Access-Renew: skip 绕过）"
+      ],
+      "metrics": [
+        {
+          "label": "ReadHeader / FastPath 建连超时",
+          "value": "30s / 5s"
+        },
+        {
+          "label": "FastPath 路由缓存策略",
+          "value": "到期前 5s 刷新 / 1m 周期清理"
+        },
+        {
+          "label": "Wake-on-Access 有界准入",
+          "value": "ParkMax=1024 / RestoreMax=256"
+        },
+        {
+          "label": "Wake 预算与退避参数",
+          "value": "ParkBudget=5s / Converge=2s / Flight=5m / retry=50ms*1.3"
+        },
+        {
+          "label": "WebSocket 最大帧长",
+          "value": "64 MiB"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/main.go",
+          "symbol": "run / buildRouteVerifiers / buildSandboxProvider",
+          "note": "Ingress 网关装配入口，构建验签器、复合 Provider 与 Waker"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/proxy/proxy.go",
+          "symbol": "Proxy / ServeHTTP / serveWithDialRetry",
+          "note": "HTTP/WebSocket/h2c 代理核心、陈旧路由自愈重试与唤醒重放"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/sandbox/composite_provider.go",
+          "symbol": "CompositeProvider",
+          "note": "容器与 Fast-Sandbox 双后端路由分流器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/sandbox/fastsandbox_provider.go",
+          "symbol": "FastSandboxProvider / ResolveEndpoint / IsStaleFastPathResponse",
+          "note": "FastPath 路由解析、single-flight 缓存、凭据注入与 stale 判定"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/sandbox/batchsandbox_provider.go",
+          "symbol": "BatchSandboxProvider",
+          "note": "基于 K8s Informer 的容器 BatchSandbox Pod IP 解析器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/routescope/scope.go",
+          "symbol": "Verifier / Verify",
+          "note": "FSB f1. HMAC-SHA256 路由令牌无状态验签实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/signature/signature.go",
+          "symbol": "Verifier / VerifySignature",
+          "note": "OSEP-0011 容器签名端点校验与密钥轮换解析"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/wake/wake.go",
+          "symbol": "Waker / Wake / acquireFlight",
+          "note": "OSEP-0024 并发合并飞行唤醒、CR 策略准入与停靠重试状态机"
+        }
+      ],
+      "proposals": [
+        "OSEP-0009: Auto-Renew Sandbox on Ingress Access",
+        "OSEP-0010: OpenTelemetry Metrics and Logs (execd, egress, and ingress)",
+        "OSEP-0011: Secure Access on GetEndpoint and Signed Endpoint",
+        "OSEP-0024: Auto-Pause and Wake-on-Access for Fast Sandbox",
+        "OSEP-0032: FastPath Caller Authentication"
+      ]
+    },
+    {
+      "id": "k8s-apiserver",
+      "title": "Kubernetes API Server",
+      "subtitle": "Authoritative CRD Store, Watch Bus & Token Authority",
+      "layer": "L0",
+      "category": "control",
+      "summary": "控制面的权威元数据存储与事件总线，同时托管 OpenSandbox 原生 CRD、可选 AgentSandbox CRD 以及 Fast-Sandbox CRD。除提供 LIST/WATCH Informer 缓存与乐观并发控制外，还承担多租户 Namespace 隔离边界、Secret 分发及 OSEP-0032 短期 JWT 签发职责。",
+      "mechanisms": [
+        "双家族 CRD 模型承载：原生 sandbox.opensandbox.io/v1alpha1（BatchSandbox/bsbx、Pool、SandboxSnapshot/sbxsnap）及可选 agents.x-k8s.io/v1beta1（Sandbox，OSEP-0002）；同时托管 sandbox.fast.io/v1alpha2（Sandbox、SandboxPool、SandboxSnapshot）供 osb-server 与 osb-ingress 只读观测",
+        "服务端 Informer 与限流治理（K8sClient）：按 (group, version, plural, namespace) 懒创建 WorkloadInformer，通过 track_write/track_delete/invalidate 保持读写一致性，配合读写令牌桶限流（read_qps/write_qps）及 subscribe_custom_objects 事件驱动等待就绪",
+        "BatchSandbox 内部注解与乐观锁契约：通过 sandbox.opensandbox.io/alloc-status、alloc-release、alloc-released、endpoints 与 pod-label-overrides 协同编排；元数据标签更新不递增 spec.generation 避免误触发暂停恢复，过期删除与 finalizer 摘除均使用 UID+resourceVersion 前置条件（标签覆盖写入重试 5 次）",
+        "FSB CR 注解与标签投影契约：Sandbox CR 持久化 sandbox.opensandbox.io/idle-policy JSON 注解供 Server 与 Ingress 共享判断，并将用户 metadata 投影为 metadata.sandbox.fast.io/<key> 标签支持列表过滤",
+        "TokenRequest 与密钥权威管理：签发 audience=\"fast-sandbox-fastpath\"、TTL 3600s 的 ServiceAccount 短期 JWT 支撑 FastPath mTLS/JWT 双重鉴权（OSEP-0032）；托管 OwnerRef 级联清理的 imagePullSecrets、0400 权限 ES512 签发私钥 Secret（opensandbox-egress-signing-key）及 Operator 热加载 feature-flags ConfigMap",
+        "多租户 Namespace 隔离（OSEP-0014）：以 Kubernetes Namespace 作为租户硬边界并在 osb-server 启动期预校验；跨命名空间标签反查遇到 403 RBAC 受限时自动进入 600s 退避并回退默认命名空间"
+      ],
+      "metrics": [
+        {
+          "label": "托管核心 CRD API 组",
+          "value": "sandbox.opensandbox.io/v1alpha1 & sandbox.fast.io/v1alpha2"
+        },
+        {
+          "label": "外部可选工作负载组",
+          "value": "agents.x-k8s.io/v1beta1 (Sandbox)"
+        },
+        {
+          "label": "TokenRequest 令牌有效期",
+          "value": "3600s (audience=fast-sandbox-fastpath)"
+        },
+        {
+          "label": "乐观锁标签写重试次数",
+          "value": "5 attempts (POD_LABEL_OVERRIDES_WRITE_ATTEMPTS)"
+        },
+        {
+          "label": "403 跨命名空间查退避",
+          "value": "600s"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/apis/sandbox/v1alpha1/groupversion_info.go",
+          "symbol": "GroupVersion",
+          "note": "声明 sandbox.opensandbox.io/v1alpha1 API 组与版本"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/apis/sandbox/v1alpha1/batchsandbox_types.go",
+          "symbol": "BatchSandbox / BatchSandboxSpec / BatchSandboxStatus",
+          "note": "BatchSandbox CRD 定义，含 PoolRef、Pause、ShardPatches 与 ProcessTask"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/apis/sandbox/v1alpha1/pool_types.go",
+          "symbol": "Pool / CapacitySpec / RecycleStrategy",
+          "note": "容器暖池 CRD 定义，含容量水位与回收策略"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/apis/sandbox/v1alpha1/sandboxsnapshot_types.go",
+          "symbol": "SandboxSnapshot / SandboxSnapshotFormat",
+          "note": "rootfs-v1 与 qemu-v1 容器暂停快照 CRD 模型"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/client.py",
+          "symbol": "K8sClient",
+          "note": "封装 K8s Informer 缓存、事件订阅与 QPS 令牌桶限流"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/cr_reader.py",
+          "symbol": "SandboxCRReader / PoolCRReader",
+          "note": "基于 Informer 读取 sandbox.fast.io/v1alpha2 Sandbox 与 SandboxPool CR"
+        }
+      ],
+      "proposals": [
+        "OSEP-0002: kubernetes-sigs/agent-sandbox Support",
+        "OSEP-0003: Volume Support",
+        "OSEP-0008: Pause and Resume via Rootfs Snapshot",
+        "OSEP-0014: Multi-Tenancy Support for Kubernetes Runtime",
+        "OSEP-0015: Spec-Driven Pod Snapshot for Pause and Resume",
+        "OSEP-0024: Auto-Pause and Wake-on-Access for Fast Sandbox",
+        "OSEP-0032: FastPath Caller Authentication"
+      ]
+    },
+    {
+      "id": "osb-k8s-operator",
+      "title": "OpenSandbox K8s Operator",
+      "subtitle": "BatchSandbox, Warm Pool & Snapshot Controllers",
+      "layer": "L0",
+      "category": "control",
+      "summary": "Kubernetes 容器沙箱编排控制器，由 BatchSandboxReconciler、PoolReconciler 与 SandboxSnapshotReconciler 三个核心 Reconciler 及进程内高并发暖池分配器构成。负责副本扩缩容、预热池借还与滚动升级、Spec 驱动的容器快照暂停/恢复及 Pod 内批量任务调度。",
+      "mechanisms": [
+        "BatchSandbox 双模式编排（BatchSandboxReconciler）：支持独立模板（PodTemplate）与暖池借用（poolRef，含 \"*\" 借由 ProfileStore 自动选池）两种模式；支持 ShardPatches 策略合并补丁、pod-label-overrides 同步、基于热加载 feature-flags ConfigMap 的卡死 Pod 恢复、UID+RV 乐观锁过期删除及 BatchSandboxPhase 状态机（Pending/Succeed/Pausing/Paused/Resuming/Failed/Completed）",
+        "进程内暖池分配器（defaultAllocator + inMemoryAllocationStore）：启动期从全量 BatchSandbox alloc-status/alloc-released 注解一次性重建 pod->sandbox 映射（失败即 fatal 退出防止脑裂）；采用 PackedSchedule 算法与池级细粒度 RWMutex，支持注解写失败回滚及基于无缓存 APIReader 的乐观锁释放与 finalizerPoolAllocation 清理",
+        "暖池水位、滚动更新与回收（PoolReconciler）：依据 CapacitySpec（poolMin/poolMax/bufferMin/bufferMax）维持暖机缓冲；通过模板 sha256[:8] 修订哈希与默认 maxUnavailable=25% 执行滚动更新；支持 Delete/Restart/Noop 回收策略，默认分配同步并发 256、Pod 回收并发 64",
+        "Spec 驱动的容器暂停/恢复状态机（OSEP-0008 / OSEP-0015，batchsandbox_pause_resume.go）：由 spec.pause（true/false/nil）与 status.pauseObservedGeneration 实现幂等代际确认；暂停时先停任务→创建 <name>-pause SandboxSnapshot→固化暖池 Pod 模板并清 poolRef（锁定 $(POD_NAME) subPathExpr）→删 Pod 进入 Paused",
+        "双格式快照恢复与 QEMU 状态注入：恢复时将容器镜像改写为不可变 uri@digest；除 rootfs-v1 外还支持 qemu-v1，通过 injectQEMURestore 注入 opensandbox-vmstate-restore initContainer、vmstate-loader 与预留 64 MiB 冗余的临时存储（含 QEMUCompatibility 校验）",
+        "容器 Commit Job 协调（SandboxSnapshotReconciler）：拉起挂载宿主机 /var/run/containerd/containerd.sock 的 batch/v1 Commit Job 完成容器提交并推送快照镜像，默认超时 10m、BackoffLimit=3、完成后 TTL 300s，由 finalizer sandboxsnapshot.sandbox.opensandbox.io/cleanup 兜底清理",
+        "内置批量任务调度器（TaskScheduler）：对配置了 TaskTemplate 的 BatchSandbox 每 3s 轮询驱动 Pod 内 task-executor 执行任务并同步状态，终止前经 finalizerTaskCleanup 确保任务彻底回收"
+      ],
+      "metrics": [
+        {
+          "label": "池分配同步 / 回收并发",
+          "value": "256 alloc sync / 64 pod recycle"
+        },
+        {
+          "label": "滚动更新默认不可用比例",
+          "value": "maxUnavailable 25% (sha256[:8] revision)"
+        },
+        {
+          "label": "任务轮询 / 池重试间隔",
+          "value": "task poll 3s / pool retry 5s"
+        },
+        {
+          "label": "Snapshot Commit Job 治理",
+          "value": "timeout 10m / backoffLimit 3 / TTL 300s"
+        },
+        {
+          "label": "QEMU VMState 恢复冗余",
+          "value": "64 MiB ephemeral-storage headroom"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/controller/batchsandbox_controller.go",
+          "symbol": "BatchSandboxReconciler / Reconcile / scaleBatchSandbox",
+          "note": "BatchSandbox 主协调循环、副本扩缩容、过期删除与任务驱动"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/controller/batchsandbox_pause_resume.go",
+          "symbol": "dispatchPauseResume / handlePause / continueResume",
+          "note": "Spec 驱动暂停恢复状态机、暖池模板固化与 QEMU VMState 注入"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/controller/pool_controller.go",
+          "symbol": "PoolReconciler / reconcilePool / doAllocate",
+          "note": "暖池容量水位维护、滚动更新与高并发 Pod 回收"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/controller/allocator.go",
+          "symbol": "Allocator / defaultAllocator / inMemoryAllocationStore",
+          "note": "启动态注解恢复、PackedSchedule 分配与防脑裂乐观锁释放"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/controller/sandboxsnapshot_controller.go",
+          "symbol": "SandboxSnapshotReconciler / Reconcile",
+          "note": "基于 containerd socket Commit Job 的容器快照持久化控制器"
+        }
+      ],
+      "proposals": [
+        "OSEP-0002: kubernetes-sigs/agent-sandbox Support",
+        "OSEP-0003: Volume Support",
+        "OSEP-0004: Pluggable Secure Container Runtime Support",
+        "OSEP-0008: Pause and Resume via Rootfs Snapshot",
+        "OSEP-0015: Spec-Driven Pod Snapshot for Pause and Resume",
+        "OSEP-0019: Node Agent for Node-Level Sandbox Collection",
+        "OSEP-0044: OpenKruise Agents Workload Provider"
+      ]
+    },
+    {
+      "id": "container-sandbox-pod",
+      "title": "Container Sandbox Pod",
+      "subtitle": "Multi-Container Workload Runtime, Task Executor & Node Collector",
+      "layer": "L1",
+      "category": "dataplane",
+      "summary": "Kubernetes 容器沙箱的执行载体 Pod（支持标准容器及 Kata Containers / gVisor 安全容器 RuntimeClass）。通过 initContainer 注入 execd 工具链与网络启动围栏，按需装配 per-Pod Egress Sidecar 与 Task-Executor 侧车，并配合宿主机 Node Agent 实现全维度日志与系统调用采集。",
+      "mechanisms": [
+        "execd-installer 初始化容器注入（provider_common.py）：向共享 emptyDir opensandbox-bin（/opt/opensandbox）复制 execd、bootstrap.sh、bwrap、opensandbox-session-gate 与 opensandbox-launcher；需要时通过特权模式写 /proc/sys/net/ipv6/conf/all/disable_ipv6 禁用 IPv6",
+        "主容器安全基线与资源翻译：主容器禁用 ServiceAccount 挂载（automountServiceAccountToken: false）、强制 restartPolicy: Never 防止崩溃静默清空状态、剥离 NET_ADMIN（forward/quarantine 模式同时剥离 NET_RAW），并将 gpu 映射为 nvidia.com/gpu、disk/storage 映射为 ephemeral-storage；隔离会话场景额外挂载 isolation-upper emptyDir",
+        "可插拔安全容器运行时与卷挂载（OSEP-0003 / OSEP-0004）：支持透传 runtimeClassName 接入 Kata Containers 或 gVisor（并与 qemu-v1 VMState 恢复 initContainer 协作），支持 PVC、hostPath、OSSFS 卷绑定及 OwnerRef 隔离的 imagePullSecrets",
+        "egress-init 启动期围栏（OSEP-0030，egress_helper.py）：在 forward 与 scan-quarantine 模式下先将 /etc/hosts 与 /etc/resolv.conf 快照至只读 0444 共享卷供 egress 专用，并在主容器启动前安装 table inet opensandbox default-drop nft 规则（仅放行 lo），杜绝启动竞态逃逸",
+        "Per-Pod Egress Sidecar 装配：具备 CAP_NET_ADMIN 能力，独占挂载 0400 权限 ES512 签发私钥 Secret，暴露 18080 策略接口并以 /healthz 或 /scan/ready/<mode> 就绪探针（periodSeconds=1，failureThreshold=30）阻断未就绪流量",
+        "Task-Executor 侧车进程编排（kubernetes/cmd/task-executor）：在批量/池化 Pod 内运行由 FileStore 持久化的 HTTP 服务（/setTasks、/getTasks、/tasks、/health），支持 ExecModeLocal 与基于 nsenter 的 ExecModeRemote 跨容器执行及 preStart/postStop 钩子",
+        "节点级采集守护进程（components/nodeagent，OSEP-0019）：DaemonSet opensandbox-nodeagent 统一采集 CRI 容器 stdout/stderr（container-logs）、按需开启的 eBPF raw_syscalls/sys_enter 系统调用（需内核>=5.11、cgroup v2、CAP_BPF+CAP_PERFMON）及 Firecracker 串口日志（vm-console），以 checkpoint.db 断点续传至本地文件或阿里云 OSS"
+      ],
+      "metrics": [
+        {
+          "label": "容器端口与 Egress 就绪探针",
+          "value": "execd 44772 / egress 18080 (period=1s, fail=30)"
+        },
+        {
+          "label": "Pod 安全基线",
+          "value": "automountSA=false / restartPolicy=Never / drop NET_ADMIN"
+        },
+        {
+          "label": "ES512 签发密钥挂载权限",
+          "value": "0400 (egress sidecar exclusive)"
+        },
+        {
+          "label": "NodeAgent 采集能力",
+          "value": "CRI logs + eBPF syscalls (kernel>=5.11) + vm-console (:8080)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/provider_common.py",
+          "symbol": "_build_execd_init_container / _build_main_container",
+          "note": "构建 execd-installer、主容器安全基线、资源翻译与隔离卷配置"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/batchsandbox_provider.py",
+          "symbol": "BatchSandboxProvider",
+          "note": "将生命周期 API 请求装配为 BatchSandbox PodSpec 与卷/密钥对象"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/agent_sandbox_provider.py",
+          "symbol": "AgentSandboxProvider",
+          "note": "OSEP-0002 kubernetes-sigs/agent-sandbox 工作负载装配实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/egress_helper.py",
+          "symbol": "apply_egress_to_spec / build_egress_bootstrap_init_container",
+          "note": "注入 egress-init 启动围栏、只读 resolv 快照与 egress sidecar"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/cmd/task-executor/main.go",
+          "symbol": "main",
+          "note": "Pod 内 task-executor 侧车入口，支持 local/remote(nsenter) 执行模式"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "kubernetes/internal/task-executor/server/router.go",
+          "symbol": "NewRouter",
+          "note": "task-executor REST 路由（/setTasks、/tasks、/health）"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/nodeagent/main.go",
+          "symbol": "run",
+          "note": "OSEP-0019 宿主机 Node Agent 采集与检查点导出守护进程"
+        }
+      ],
+      "proposals": [
+        "OSEP-0003: Volume Support",
+        "OSEP-0004: Pluggable Secure Container Runtime Support",
+        "OSEP-0008: Pause and Resume via Rootfs Snapshot",
+        "OSEP-0015: Spec-Driven Pod Snapshot for Pause and Resume",
+        "OSEP-0018: execd as Sandbox Init",
+        "OSEP-0019: Node Agent for Node-Level Sandbox Collection",
+        "OSEP-0020: Sandbox Lifecycle Hooks",
+        "OSEP-0030: Egress Upstream Proxy Forward Mode"
+      ]
+    },
+    {
+      "id": "shared-egress",
+      "title": "Shared Egress & Credential Vault",
+      "subtitle": "Multi-Sandbox FQDN/nftables Control Plane & TLS MITM Vault",
+      "layer": "L2",
+      "category": "security",
+      "summary": "同一二进制双部署形态的出站网络安全与凭据注入控制面：在容器模式下作为 per-Pod Sidecar 运行，在 Fast-Sandbox 模式下以 OPENSANDBOX_EGRESS_PROFILE=fast-sandbox 形态作为单 Pod 共享控制面，基于源 IP 核内分流同时强制隔离多达数十个微虚拟机的主体策略与凭据边界。",
+      "mechanisms": [
+        "双运行形态与上游代理转发（OSEP-0001 / OSEP-0022 / OSEP-0030）：Sidecar 形态支持 dns、dns+nft（table inet opensandbox）、透明 mitmproxy 及 forward 上游代理转发（SO_MARK 0x4 转发标记、0x8 遥测、0x1 DNS 旁路、HTTP CONNECT）；Fast-Sandbox 共享形态在单 Fastlet Pod 内以 table inet opensandbox-fast-sandbox 统一管控全部微虚拟机主体",
+        "Fastlet Sandbox Actions 协议与 fail-closed 状态机（fastsandbox_actions.go）：环回 HTTP 暴露 v1（/_fastlet/v1/actions、/status、/policy/{uid}、/vault/{uid}）与严格 v2（sandbox.fast.io/actions/v2、/vault-state/{uid}，携带 owner 与退役栅栏头）；主体严格遵循 absent -> denying -> active 转换，支持 SET_BINDING、REMOVE_BINDING、runtime-ready/data-plane-ready 钩子及 VAULT/POLICY_EXPORT/IMPORT 快照迁移；进程重启更换 instanceID 自动触发 Fastlet 重放绑定",
+        "内核 O(1) 源 IP 分发与微批处理事务（fastsandboxnft.go）：ApplyReset 预置默认丢弃主链，ApplyDenyFirst 在单次原子 nft 事务内写入 dispatch_v4/v6、marking_v4/v6、mitm_input_v4/v6 映射（放行标记 0x2）及 MITM DNAT 条目；直连 netlink（nftnetlink，失败回退 nft -f -），Leader-Follower 批处理将至多 16 路并发 ApplyPolicy 合并为单个 NFNL_MSG_BATCH",
+        "多主体共享 DNS 代理与策略优先级（nameserver.go / subject/registry.go）：:15353 共享 DNS 经 prerouting 劫持并按源 IP 查询 MemoryRegistry.Resolve（RWMutex 映射），严格执行 reachable.ports.cap -> deny.always -> allow.always -> 沙箱规则 -> defaultAction 优先级；每 60s 热加载运维叠加策略，默认阻断 DoT(853) 与可选 DoH(443)，动态 IP 租约 dynSetTimeoutS=360s 并每 30s 刷新活跃 conntrack 租约",
+        "共享透明 TLS MITM 与凭据绑定按需解密（OSEP-0012 / OSEP-0023）：单实例 mitmdump 监听 0.0.0.0:<port>，强制加载池固定 CA（SeedPinnedCA + VerifyConfdirPinnedCA，绝不自签发，异常退出按 1s..30s 指数退避拉起）；默认 credential-bound 模式仅对命中活跃 Credential Vault 绑定的 SNI 解密 443 流量，未绑定 HTTPS 原样透传",
+        "Credential Vault 注入与外部委派交换（OSEP-0012 / OSEP-0025）：credentialvault.Store 支持 bearer、basic、apiKey、customHeaders、passthrough 及外部 exchange 委派解析（ES512 签名调用 TCP 或 unix:// resolver，可选 bodyDigest=sha256），通过 Unix Socket（/credential-vault/_active、/_resolve）按 clientIp 或已确认修订版本向 mitmproxy addon 实时供数",
+        "原子本地持久化与故障冻结栅栏（fastsandbox_vault_persist.go / fastsandbox_policy_persist.go）：在 0700 目录以 <sandboxUid>.json + .sealed 标记遵循 persist -> apply -> ack 落盘，利用 incarnation+attachment 栅栏阻断沙箱重置后的陈旧凭据继承；遭遇不确定持久化异常时触发粘性恢复锁，冻结写入并将 /healthz 翻转为 503"
+      ],
+      "metrics": [
+        {
+          "label": "监听与劫持端口",
+          "value": "Policy HTTP :18080 / Shared DNS :15353"
+        },
+        {
+          "label": "动态 IP 租约与刷新周期",
+          "value": "dynSetTimeoutS=360s / conntrack refresh 30s / overlay 60s"
+        },
+        {
+          "label": "nft 事务微批与锁分片",
+          "value": "defaultMaxPolicyBatch=16 / 256 commit lock stripes"
+        },
+        {
+          "label": "单 Pod 目标承载密度",
+          "value": "~64 microVM subjects per Fastlet Pod"
+        },
+        {
+          "label": "内核数据包标记位",
+          "value": "0x1(DNS) / 0x2(FSB allow) / 0x4(forward) / 0x8(telemetry)"
+        },
+        {
+          "label": "mitmdump 退避 / Vault 上限",
+          "value": "backoff 1s..30s / max vault body 1 MiB"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/main.go",
+          "symbol": "main / revisionRuntimeStartup",
+          "note": "Egress 入口，按 profile 分流 Sidecar 与 Fast-Sandbox 共享模式"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox.go",
+          "symbol": "runFastSandboxProfile",
+          "note": "FSB 共享 Egress 生命周期初始化、固定 CA 校验与服务编排"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox_actions.go",
+          "symbol": "handleActions / handleActionsV2 / applySetBinding",
+          "note": "Fastlet Actions v1/v2 处理器、主体绑定状态机与快照导入导出"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox_server.go",
+          "symbol": "fastSandboxPolicyServer / handleCredentialVaultActive / applyPolicy",
+          "note": "多主体策略与 Vault HTTP 控制面、叠加规则热加载与故障锁健康检查"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox_mitm.go",
+          "symbol": "startFastSandboxMitmproxyIfEnabled / startFastSandboxActiveSocket",
+          "note": "共享 mitmdump 托管与 Unix Socket 凭据实时查询面"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox_vault_persist.go",
+          "symbol": "vaultPersistence / persistVaultCandidate / rehydrateVaultReload",
+          "note": "Vault 原子持久化、incarnation 栅栏与重启恢复重放"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/fastsandbox_policy_persist.go",
+          "symbol": "policyPersistence / persistPolicyCandidateLocked",
+          "note": "主体网络策略原子持久化与重启还原实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/pkg/fastsandboxnft/fastsandboxnft.go",
+          "symbol": "Applier / ApplyReset / ApplyDenyFirst / ApplyPolicy",
+          "note": "源 IP 映射分发、direct netlink 事务与 16 路微批处理执行器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/pkg/subject/registry.go",
+          "symbol": "MemoryRegistry / RegisterAndEnforce / Resolve",
+          "note": "多沙箱主体内存注册表、按源 IP DNS 查询与策略合并"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/pkg/credentialvault/vault.go",
+          "symbol": "Store / Create / Patch / ActiveSnapshotIfChanged",
+          "note": "Credential Vault 状态存储、修订合并与策略一致性校验"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/nameserver.go",
+          "symbol": "AllowIPsForNft / allowIps",
+          "note": "DNS 代理响应解析与动态 nft IP 集合租约写入"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/mitmproxy_transparent.go",
+          "symbol": "mitmTransparent / startMitmproxyTransparentIfEnabled",
+          "note": "透明 TLS MITM 守护进程监控与指数退避重启"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/policy_server.go",
+          "symbol": "startPolicyServer / handlePolicy / handleCredentialVault",
+          "note": "Sidecar 模式策略与 Credential Vault HTTP 服务实现"
+        }
+      ],
+      "proposals": [
+        "OSEP-0001: FQDN-based Egress Control",
+        "OSEP-0010: OpenTelemetry Metrics and Logs (execd, egress, and ingress)",
+        "OSEP-0012: Credential Vault and Credential Proxy",
+        "OSEP-0022: Multi-Sandbox Egress Control Plane",
+        "OSEP-0023: Credential-Bound TLS Interception",
+        "OSEP-0025: Credential Vault Exchange and Delegated Header Resolution",
+        "OSEP-0030: Egress Upstream Proxy Forward Mode"
+      ]
+    },
+    {
+      "id": "guest-execd",
+      "title": "Guest Execd Daemon",
+      "subtitle": "In-Sandbox Execution, Init Supervisor & Layered Isolation Runtime",
+      "layer": "L3",
+      "category": "dataplane",
+      "summary": "运行在每个容器沙箱或 Firecracker 微虚拟机内部的数据面执行守护进程（默认端口 44772）。统一提供命令执行、有状态 Jupyter 代码解释器、WebSocket PTY、多身份文件读写监控与内部端口代理，并承担 PID 1 托管、延迟运行时绑定、MITM CA 信任同步与多层进程隔离/QoS 治理。",
+      "mechanisms": [
+        "全功能数据面 HTTP/SSE/WebSocket API（pkg/web/router.go）：开放无鉴权 /ping、/ready，其余路由经 accessTokenMiddleware 校验后提供 /command（Shell/argv 前台 SSE 与后台游标日志）、/session（有状态 Shell）、/code 与 /code/contexts（Jupyter 内核 SSE）、/pty 与 /pty/:sessionId/ws（单持有者多旁观者 PTY）、/files/* 与 /files/watch（inotify 监听，OSEP-0036）、/metrics/watch 及 /proxy/{port} 单端口代理",
+        "多身份文件隔离执行：/v1/filesystem/:uid/:gid/* 通过内部子命令（runInternalSubcommand）派发对应 Linux UID/GID worker 执行文件读写、权限修改与目录操作，避免主守护进程直接越权",
+        "PID 1 / Subreaper 启动托管与近尾端运行时绑定（OSEP-0018 / OSEP-0035）：--init-mode（EXECD_INIT=1）托管入口进程、回收僵尸进程并透传信号退出码；--runtime-init 下 runtimeInitGate 对未绑定业务请求返回 503，直至 POST /internal/init 原子替换 binding.RuntimeBinding（仅保存访问令牌 SHA-256 哈希，不留存明文，同时注入过滤环境变量、自定义 CA 与 preStart/周期生命周期钩子，并在分配变更时切断旧流）",
+        "MITM CA 信任链同步（bootstrap.sh）：启动时等待导出 MITM CA（MITM_CA_WAIT_TIMEOUT=300s，稳定窗口 15s，微虚拟机预烤 CA 设为 0），自动安装至系统证书库、合并 PEM（/opt/opensandbox/merged-ca-certificates.pem）、Chromium NSS（certutil）与全部 JDK cacerts（keytool），并通过指纹缓存跳过 RootfsOnly 冷启动重复重建及每 30s 监听轮换",
+        "前置安全加固基线与 Landlock（OSEP-0018 / OSEP-0013）：opensandbox-launcher 在执行用户命令前默认降权、置位 no_new_privs、剥离 9 个敏感 execd 配置环境变量（execdConfigEnvBlacklist）、加载 seccomp 拒绝表并支持可选 Landlock 文件系统白名单（[landlock]）",
+        "进程与 Cgroup v2 QoS 治理（OSEP-0031，pkg/isolation/config.go）：默认施加 nice=19、oom_score_adj=500 与 scheduler=other|idle，支持 cgroup v2 workload_cpu_max_percent（0-99）、memory_reserve_bytes 与 workload_pids_max 限额，并由 telemetry.StartOOMWatch 实时上报容器 OOM Kill 事件",
+        "隔离执行会话 API（OSEP-0013，/v1/isolated/*）：基于 bubblewrap（bwrap）为每次会话创建独立 mount/user/net 命名空间与可写上层目录（UpperRoot=/var/lib/execd/isolation，默认 UpperMaxBytes=8 GiB，白名单 AllowedWritable 含 /workspace、/mnt、/media、/data），支持 SSE 前台、202 后台游标（EXECD-ISOLATED-TAIL-CURSOR）及 /v1/isolated/capabilities 能力自检；可选 execd-ebpf 审计 exec/connect/privilege 事件至 /var/log/opensandbox/ebpf-audit.jsonl"
+      ],
+      "metrics": [
+        {
+          "label": "默认监听端口",
+          "value": "44772 (HTTP / SSE / WebSocket)"
+        },
+        {
+          "label": "隔离会话上层空间限额",
+          "value": "UpperMaxBytes 8 GiB (/var/lib/execd/isolation)"
+        },
+        {
+          "label": "默认进程 QoS 降级基线",
+          "value": "nice=19 / oom_score_adj=500"
+        },
+        {
+          "label": "MITM CA 等待/稳定/轮换检测",
+          "value": "wait 300s / stabilize 15s / watch 30s"
+        },
+        {
+          "label": "资源快照启动 / 隔离关闭超时",
+          "value": "250ms / 5s (100ms interval)"
+        },
+        {
+          "label": "剥离敏感配置环境变量",
+          "value": "9 blacklisted env vars"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/main.go",
+          "symbol": "run / runHTTPServer / runInternalSubcommand",
+          "note": "execd 启动入口、PID 1 托管、内部 UID/GID 子命令与生命周期启动"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/bootstrap.sh",
+          "symbol": "trust_mitm_ca / wait_for_trustworthy_mitm_ca / watch_mitm_ca",
+          "note": "系统/PEM/NSS/JDK 全栈 MITM CA 安装、指纹缓存与轮换监听"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/web/router.go",
+          "symbol": "NewRouter / accessTokenMiddleware / runtimeInitGate",
+          "note": "全部执行/文件/PTY/隔离路由注册、鉴权与 503 运行时绑定闸门"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/binding/binding.go",
+          "symbol": "RuntimeBinding / Snapshot / Apply / VerifyAccessToken",
+          "note": "OSEP-0035 原子运行时绑定快照与 SHA-256 访问令牌校验"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/isolation/config.go",
+          "symbol": "Config / HardeningConfig / QoSConfig / LandlockConfig / EbpfConfig",
+          "note": "安全加固、Cgroup v2 QoS、bwrap 隔离、Landlock 与 eBPF 审计配置模型"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/web/controller/codeinterpreting.go",
+          "symbol": "CodeInterpretingController / InitCodeRunner",
+          "note": "Jupyter 有状态代码解释器上下文与 SSE 输出流控制器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/web/controller/filesystem.go",
+          "symbol": "FilesystemController",
+          "note": "文件读写、搜索、权限修改、多身份执行及 inotify 监听控制器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/execd/pkg/web/controller/isolated_session.go",
+          "symbol": "IsolatedSessionController / Capabilities",
+          "note": "OSEP-0013 bwrap 隔离会话前后台运行与能力报告控制器"
+        }
+      ],
+      "proposals": [
+        "OSEP-0010: OpenTelemetry Metrics and Logs (execd, egress, and ingress)",
+        "OSEP-0013: Isolated Execution API",
+        "OSEP-0018: execd as Sandbox Init",
+        "OSEP-0020: Sandbox Lifecycle Hooks",
+        "OSEP-0031: In-Sandbox Process QoS and Saturation Diagnostics",
+        "OSEP-0035: Near-End Runtime Initialization for Fast Sandbox",
+        "OSEP-0036: Filesystem Watch API"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "sdk-to-server-lifecycle",
+      "from": "sdk-clients",
+      "to": "osb-server",
+      "protocol": "HTTP/REST (OpenAPI 3.1)",
+      "category": "control",
+      "label": "生命周期与策略中继 API",
+      "detail": "SDK、CLI 与 MCP 携带 OPEN-SANDBOX-API-KEY 调用创建、模板启动、快照、暂停恢复与续期接口，并对 template 来源的 FSB 沙箱经由 Server 中继网络策略与 Credential Vault。"
+    },
+    {
+      "id": "sdk-to-ingress-dataplane",
+      "from": "sdk-clients",
+      "to": "osb-ingress",
+      "protocol": "HTTP/1.1 / SSE / WebSocket / h2c",
+      "category": "dataplane",
+      "label": "沙箱端点与数据面流量",
+      "detail": "客户端通过 OpenSandbox-Ingress-To、签名 Host 或 URI 前缀接入 Ingress，执行命令、Jupyter 代码、PTY 终端、文件流及容器侧 Egress Sidecar 策略调用。"
+    },
+    {
+      "id": "server-to-k8s-crd",
+      "from": "osb-server",
+      "to": "k8s-apiserver",
+      "protocol": "HTTPS / K8s Informer & TokenRequest",
+      "category": "control",
+      "label": "CRD 编排、Informer 缓存与 JWT 签发",
+      "detail": "Server 管理 BatchSandbox/AgentSandbox 与 Secret/Volume 资源，经 SandboxCRReader/PoolCRReader 观测 FSB CRD，并通过 TokenRequest 签发 audience=fast-sandbox-fastpath 短期 JWT。"
+    },
+    {
+      "id": "operator-to-k8s-reconcile",
+      "from": "osb-k8s-operator",
+      "to": "k8s-apiserver",
+      "protocol": "HTTPS / K8s Informer & Optimistic Patch",
+      "category": "control",
+      "label": "CRD Reconcile 与注解乐观锁同步",
+      "detail": "Operator 监听 BatchSandbox、Pool 与 SandboxSnapshot CRD，乐观锁更新 alloc-status/alloc-released 注解、驱动暂停恢复状态机并创建 containerd Commit Job。"
+    },
+    {
+      "id": "operator-to-pod-lifecycle",
+      "from": "osb-k8s-operator",
+      "to": "container-sandbox-pod",
+      "protocol": "K8s Pod API / HTTP (task-executor)",
+      "category": "control",
+      "label": "暖池分配、扩缩容与任务下发",
+      "detail": "Operator 创建或从暖池借调容器 Pod，应用 ShardPatches 与快照恢复 initContainer，并通过 Pod 内 task-executor HTTP 服务轮询调度及清理批处理任务。"
+    },
+    {
+      "id": "ingress-to-k8s-informer",
+      "from": "osb-ingress",
+      "to": "k8s-apiserver",
+      "protocol": "HTTPS / K8s Informer (Watch)",
+      "category": "control",
+      "label": "容器路由解析与 IdlePolicy 准入",
+      "detail": "BatchSandboxProvider 通过 Informer 缓存实时解析容器沙箱 Pod IP，Waker 读取 FSB Sandbox CR 的 sandbox.opensandbox.io/idle-policy 注解执行 fail-safe 唤醒准入检查。"
+    },
+    {
+      "id": "ingress-to-pod-proxy",
+      "from": "osb-ingress",
+      "to": "container-sandbox-pod",
+      "protocol": "HTTP/1.1 / WebSocket / h2c",
+      "category": "dataplane",
+      "label": "容器 Pod 多协议反向代理",
+      "detail": "校验 OSEP-0011 签名或路由头并清洗控制头后，Ingress 将多协议数据面请求直接代理至目标容器 Pod IP 对应端口（含 44772 与 sidecar 18080）。"
+    },
+    {
+      "id": "ingress-to-execd-dataplane",
+      "from": "osb-ingress",
+      "to": "guest-execd",
+      "protocol": "HTTP / SSE / WebSocket (Port 44772)",
+      "category": "dataplane",
+      "label": "Execd 数据面转发与按需唤醒",
+      "detail": "验证 f1. HMAC 路由令牌并经 FastPath 解析路由凭据后直达沙箱 guest execd（44772），遇暂停态由 Waker 合并飞行请求触发恢复并透明重放原请求。"
+    },
+    {
+      "id": "ingress-to-server-telemetry",
+      "from": "osb-ingress",
+      "to": "osb-server",
+      "protocol": "Redis List (BRPOP) & Activity Keys",
+      "category": "control",
+      "label": "访问续期意图与活跃度总线",
+      "detail": "Ingress 节流写入沙箱访问活跃时间戳（供 IdlePauseSweeper 批量判定）与续期意图列表（供 RenewIntentConsumer 合并消费延长沙箱到期时间）。"
+    },
+    {
+      "id": "server-to-egress-relay",
+      "from": "osb-server",
+      "to": "shared-egress",
+      "protocol": "FastPath gRPC Action / HTTP (Port 18080)",
+      "category": "security",
+      "label": "Egress 策略与 Credential Vault 中继",
+      "detail": "Server 对 FSB 沙箱通过 FastPath InvokeHandlerAction 中继 /policy/{uid} 与 /vault-state/{uid}（带 v2 lineage/sequence 栅栏），确保凭据明文零落盘并原子生效。"
+    },
+    {
+      "id": "pod-to-execd-bootstrap",
+      "from": "container-sandbox-pod",
+      "to": "guest-execd",
+      "protocol": "Shared emptyDir & PID 1 Supervision",
+      "category": "dataplane",
+      "label": "工具链注入与容器入口托管",
+      "detail": "execd-installer 将 execd、bootstrap.sh、bwrap 与 launcher 写入 /opt/opensandbox，主容器通过 bootstrap.sh 同步 CA 信任链并拉起 execd 托管业务入口。"
+    },
+    {
+      "id": "pod-to-egress-sidecar",
+      "from": "container-sandbox-pod",
+      "to": "shared-egress",
+      "protocol": "Shared NetNS / nftables & DNS Redirect",
+      "category": "security",
+      "label": "Pod 共享 NetNS 围栏与侧车接管",
+      "detail": "egress-init 预置 default-drop nft 围栏并冻结只读 resolv.conf，同 Pod 内具备 CAP_NET_ADMIN 的 egress sidecar 接管 DNS(:15353) 与全部出站转发。"
+    },
+    {
+      "id": "execd-to-egress-outbound",
+      "from": "guest-execd",
+      "to": "shared-egress",
+      "protocol": "DNS (:15353) / TCP / TLS MITM (Port 443)",
+      "category": "security",
+      "label": "沙箱出站 FQDN 过滤与凭据注入",
+      "detail": "沙箱内业务与 execd 的出站流量经共享或侧车 Egress 按源 IP 匹配 FQDN/IP 规则；命中 Credential Vault 绑定时由共享 mitmdump 透明解密并注入凭据（依赖 bootstrap.sh 预置的信任 CA）。"
+    }
+  ]
+}

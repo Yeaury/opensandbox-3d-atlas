@@ -1,0 +1,918 @@
+{
+  "domainId": "fsb-runtime-storage",
+  "repo": "fast-sandbox",
+  "entities": [
+    {
+      "id": "host-kvm",
+      "title": "Host KVM & CPU Identity",
+      "subtitle": "/dev/kvm, CPUID FMS/T2/T2A 兼容性与宿主机内核基线",
+      "layer": "L1",
+      "category": "vm",
+      "summary": "宿主机 KVM 硬件虚拟化与 CPU 身份层，为 Firecracker microVM 提供 `/dev/kvm` 硬件加速与脏页跟踪能力，并通过 CPUID FMS（Vendor/Family/Model/Stepping）和静态 CPU 模板（T2/T2A/none）严格门控跨节点 Full/Checkpoint 快照恢复兼容性。",
+      "mechanisms": [
+        "设备读写与内核基线校验：`hostready` 通过 `unix.Open(\"/dev/kvm\", unix.O_RDWR, 0)` 与 `/dev/net/tun` 探活，要求宿主机内核 >= Linux 5.10（`minKernelMajor=5, minKernelMinor=10`）且当前仅支持 `amd64`（x86_64）。",
+        "嵌套虚拟化探测：解析 `/proc/cpuinfo` 的 `flags`/`Features` 检查 `vmx`（Intel VT-x）或 `svm`（AMD-V）；缺失时发出告警（裸金属仍可运行，嵌套 VM 不可用）。",
+        "Vendor KVM 字符设备号对齐：Firecracker Jailer 会硬编码创建 `10:232` 的 `<jail>/dev/kvm`，而在定制内核（如 `10:125`）上会触发 `ENODEV`；`alignJailKVMInode` 对比 `os.Stat` 的 `syscall.Stat_t.Rdev`，不一致时通过 `rebindCharDevice` 执行 `os.Remove` + `unix.Mknod(..., unix.S_IFCHR|0o600, int(rdev))`（依赖 `CAP_MKNOD`）。",
+        "静态 CPU 模板白名单（`cpuTemplateAllowlists`）：针对 Firecracker `1.16.1` 与 `1.17.0`，`T2` 允许 Intel Skylake-SP (6/85/4)、Cascade Lake-SP (6/85/7)、Ice Lake-SP (6/106/6)；`T2A` 允许 AMD EPYC Milan (25/1/1)。",
+        "无掩码快照严格 FMS 门控：`MatchRestoreCompatibility` 对 `cpuTemplate=none` 要求快照与宿主机 `Vendor`/`CPUFamily`/`CPUModel`/`CPUStepping` 全字段精确相等（同 model 不同 stepping 如 Skylake-SP 与 Cascade Lake-SP 的 AVX512_VNNI 差异直接拒绝），未解析身份 fail-closed。",
+        "Node 调度标签自动汇聚：`NodeReconciler.Apply` 基于探针结果向 Kubernetes Node 写入 `sandbox.fast.io/kvm=true`、`fast-sandbox.io/firecracker-node=true`、`sandbox.fast.io/cpu-template`（`T2`/`T2A`/`none`），在 `none` 层级附加 `sandbox.fast.io/cpu-identity` 与 `sandbox.fast.io/cpu-stepping`，并维护 `FirecrackerReady` Condition。",
+        "RootfsOnly 冷启动跨代可移植性：`checkRootfsBootCompatibility` 仅要求 `CPUArch`（`x86_64`/`aarch64`）与 Firecracker 版本一致，摆脱源宿主机 CPUID 与寄存器状态绑定，并记录运行宿主机真实 `bootCompatibility` 供后续 Full/Checkpoint 捕获使用。"
+      ],
+      "metrics": [
+        {
+          "label": "Host Kernel Floor",
+          "value": "Linux >= 5.10"
+        },
+        {
+          "label": "Upstream vs Vendor /dev/kvm Minor",
+          "value": "10:232 vs dynamic (e.g. 10:125)"
+        },
+        {
+          "label": "CPU Template Tiers",
+          "value": "T2 / T2A / none (exact FMS)"
+        },
+        {
+          "label": "Min Available Memory Threshold",
+          "value": "2 GiB (DefaultMinMemBytes, warn)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/kvm_device.go",
+          "symbol": "alignJailKVMInode",
+          "note": "对比宿主机与 Jail 内 /dev/kvm 设备号并触发重绑定"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/kvm_device_linux.go",
+          "symbol": "rebindCharDevice",
+          "note": "通过 unix.Mknod(S_IFCHR|0600) 对齐 jailed KVM 字符设备"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/artifacts/manifest.go",
+          "symbol": "MatchRestoreCompatibility",
+          "note": "校验 CPU 模板白名单、精确 FMS 身份与 Firecracker 版本"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/hostready/platform_linux.go",
+          "symbol": "openDeviceRW",
+          "note": "Linux 平台 /dev/kvm、/dev/net/tun、/proc/cpuinfo 与 uname 探测"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/hostready/node.go",
+          "symbol": "NodeReconciler.Apply",
+          "note": "向 Kubernetes Node 写入 KVM/Firecracker/CPU 标签与 FirecrackerReady 条件"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path（解耦 Full 快照对宿主机 CPUID 的绑定）",
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection（按版本维护 cpuTemplateAllowlists）"
+      ]
+    },
+    {
+      "id": "host-xfs-reflink",
+      "title": "Host XFS Reflink & Spill Storage",
+      "subtitle": "StateRoot XFS (reflink=1)、FICLONE CoW 克隆与 Spill 转储预算",
+      "layer": "L1",
+      "category": "storage",
+      "summary": "基于宿主机本地 XFS（`reflink=1`）的高速写时复制存储层，通过内核 `FICLONE` ioctl 实现毫秒级原生 rootfs 克隆与 OCI upper 冻结切片，并结合稀疏空洞探针、在线分片预刷和 `/spill` 并发预算机制严格压缩 VM Pause 停顿窗口。",
+      "mechanisms": [
+        "启动强校验（Native 模式）：非 OCI 模式（`FAST_SANDBOX_OCI_ENABLED!=true`）下 `checkStateRootStorage` 通过 `unix.Statfs` 验证 `XFS_SUPER_MAGIC (0x58465342)` 并执行 `cp --reflink=always`；`hostready` 额外通过 `unix.IoctlFileClone` 探活并检查 `StateRoot` 可用空间 >= `10 GiB`（`DefaultMinFreeBytes`）。",
+        "零子进程 CoW 克隆：`reflinkOnly` 直接调用 `unix.IoctlFileClone(dstFd, srcFd)` 完成元数据级克隆（约 1ms 替代 ~2.5s 全量拷贝）；`LocalFileStorage.Prepare` 采用同目录临时文件 + `Chmod(0o640)` + 原子 `os.Rename` 并在 reflink 失败时支持可取消的全量回退拷贝。",
+        "OCI 冻结 Upper 三级策略（`upperCopyPolicy`）：`copyFrozenUpperWithReflink` 优先走 `FICLONE`（`reflink`），失败时在 `reflinkQualified` 节点默认 fail-fast 拒绝 Pause 窗内多 GiB 字节拷贝（可通过 `FAST_SANDBOX_SNAPSHOT_ALLOW_COPY_FALLBACK` 或 `FAST_SANDBOX_SNAPSHOT_COPY_FALLBACK_MAX_BYTES` 放行），回退路径依次为 `unix.SEEK_DATA`/`SEEK_HOLE` 仅拷贝已分配区段（`extent_copy`）和 `1 MiB` 分块跳零扫描（`sparse_scan`）。",
+        "4 KiB 稀疏空洞保真探针（Diff 内存快照）：`probeSparseHoleDirWithSeek` 分配 `4 MiB`（超过 `2 MiB` PMD 大页边界）探测文件并验证 `[0,4K)` 空洞、`[4K,8K)` 数据与 `8K` 下一个空洞，防止 `tmpfs huge=always/within_size` 合并空洞导致 Diff 内存快照损坏；`copySparseExtentsStrictWithSeek` 严格保留已分配的全零脏页。",
+        "在线分片预刷降低 Pause 停顿：`preFlushRegularFile` 对普通文件按 `32 MiB` 步长流水线调用 `unix.SyncFileRange`（`SYNC_FILE_RANGE_WRITE` 预排队 + `WAIT_BEFORE|WRITE|WAIT_AFTER` 等待）并执行 `unix.Fdatasync` 提交 XFS extent/log 元数据。",
+        "Native RootfsOnly 捕获身份锁定：`captureNativeIdentity` 强校验 `S_IFREG` 与 `XFS_SUPER_MAGIC`，记录 `(st_dev, st_ino)` 到 `capture.json`（Version 2），`CutRootFS` 在 Pause 窗口仅做 `FICLONE` 切片而不计算 SHA-256，全盘哈希延迟至 VM Resume 后单遍完成。",
+        "并发转储与 `/spill` 预算控制（`spillBudget`）：限制单 Fastlet 最大并发 Full dump 数为 `4`（`defaultMaxConcurrentDumps`），按 `mem + mem/8 + 64MiB` 预留 `/spill`（如 tmpfs）空间并支持 `5s` 等待（`defaultSpillBudgetWait`），启用 `EnableOnDiskTracking` 扣除已落盘块防止重复计费，不足时无缝回退至 `StateRoot` 并触发镜像 GC 与 `trim-blob-cache` 回收。"
+      ],
+      "metrics": [
+        {
+          "label": "Filesystem Magic",
+          "value": "XFS_SUPER_MAGIC (0x58465342) + reflink=1"
+        },
+        {
+          "label": "Min StateRoot Free Space",
+          "value": "10 GiB (DefaultMinFreeBytes)"
+        },
+        {
+          "label": "Pre-Flush File Chunk",
+          "value": "32 MiB (preFlushFileChunkBytes)"
+        },
+        {
+          "label": "Max Concurrent Full Dumps",
+          "value": "4 (defaultMaxConcurrentDumps)"
+        },
+        {
+          "label": "Spill Wait / Need Formula",
+          "value": "5s / mem + mem/8 + 64 MiB"
+        },
+        {
+          "label": "Diff Sparse Probe Size",
+          "value": "4 MiB (> 2 MiB PMD hugepage)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/reflink_linux.go",
+          "symbol": "reflinkOnly",
+          "note": "通过 unix.IoctlFileClone 执行无子进程的 XFS FICLONE 克隆"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/storage.go",
+          "symbol": "checkStateRootStorage",
+          "note": "启动阶段强校验 StateRoot XFS 类型与 reflink 能力"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/local_storage.go",
+          "symbol": "LocalFileStorage.Prepare",
+          "note": "原生可写根盘与 RootfsOnly 切片的 reflink-first 原子落盘实现"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/oci_upper.go",
+          "symbol": "copyFrozenUpperWithReflink",
+          "note": "OCI 冻结 upper 的 reflink/SEEK_DATA/sparse_scan 策略与 4KiB 稀疏空洞探针"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_capture_linux.go",
+          "symbol": "captureNativeIdentity",
+          "note": "验证 Native XFS 常规文件身份与 32MiB 分片 sync_file_range 预刷"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/spill_budget.go",
+          "symbol": "spillBudget.acquire",
+          "note": "协调并发 Full dump 槽位、/spill 空间预留与已落盘块动态扣减"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path（严格 reflink upper 切片与在线预刷）",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints（同文件系统硬链接/重命名零拷贝本地缓存）"
+      ]
+    },
+    {
+      "id": "host-ublk-devices",
+      "title": "Host ublk Kernel Block Devices",
+      "subtitle": "/dev/ublk-control、/dev/ublkbN 用户态块设备与热恢复",
+      "layer": "L1",
+      "category": "storage",
+      "summary": "Linux 内核 `ublk`（Userspace Block Driver）数据面，在内核块层与 `overlaybd-ublkd` 用户态守护进程之间提供高性能 `/dev/ublkbN` 块设备抽象，承载 OCI/OverlayBD 的独占可写根盘与共享只读 snapfiles 设备，并在 Linux >= 6.6 上支持守护进程重启时的无损热恢复。",
+      "mechanisms": [
+        "共享宿主机 `/dev` 设备命名空间：`overlaybd-ublkd` 与 Fastlet/Janitor 共同挂载宿主机 `/dev`，内核暴露 `/dev/ublk-control` 控制设备与每个实例对应的 `/dev/ublkbN`（`S_IFBLK`），需在 `ublks_max`（默认 64）上限内协调活跃设备与热池设备总数。",
+        "用户态热恢复（`UBLK_F_USER_RECOVERY`）：Linux >= 6.6 节点在 `OVERLAYBD_RECOVERY_MODE=auto` 下启用 `UBLK_F_USER_RECOVERY | UBLK_F_USER_RECOVERY_REISSUE`，`overlaybd-ublkd` 重启或崩溃时内核挂起并重发在途 I/O，允许 60s 恢复窗口内无缝重连活跃 `/dev/ublkbN` 而不中断运行中 microVM。",
+        "块设备容量探测：`blockDeviceSize` 通过 `unix.Syscall(SYS_IOCTL, fd, unix.BLKGETSIZE64, &size)` 读取 `/dev/ublkbN` 的虚拟字节容量，用于校验源栈尺寸与记录共享 `snapfiles` 的 `virtual_size_bytes`（支持后续 Diff 增量内存打补丁）。",
+        "RootfsOnly 分片在线预刷：`preFlushBlockDevice` 校验 `S_IFBLK` 后对 `/dev/ublkbN` 以 `16 MiB` 非流水线窗口执行 `unix.SyncFileRange(WAIT_BEFORE|WRITE|WAIT_AFTER)`，将宿主机块设备页缓存分段刷入 `overlaybd-ublkd`，避免在 Pause 时触发单个 4+ GiB 的 `UBLK_IO_OP_FLUSH` 屏障饿死 Firecracker 单线程 Sync 事件循环。",
+        "Pause 窗口权威刷盘边界：`flushCapturedBlock` 在 Guest 冻结且 vCPU 暂停后对持久打开的 `/dev/ublkbN` 描述符执行无 context 取消包装的 `unix.Fsync`，强要求后端向上传播 I/O 同步错误（杜绝吞错的未打补丁 OverlayBD）。",
+        "独占可写与共享只读隔离：Sandbox rootfs 通过 `/v1/acquire` 绑定为 `mode=\"exclusive\", writable=true` 的私有 `/dev/ublkbN`，`productionCaptureLease.Verify` 必须核验 `os.SameFile` 且 `State==\"running\"`；同节点 Full 模板的只读 snapfiles 通过 `/v1/add` 共享一个只读 `/dev/ublkbN` 与 ext4 挂载点（最多保留 16 个空闲项、TTL 10 分钟）。",
+        "单镜像 RootfsOnly 零 ublk 元数据优化：新版单镜像 RootfsOnly 将 `manifest.json` 与状态文件编码在 OCI config 中，启动时不再为 snapfiles 分配任何 `/dev/ublkbN`；旧版双镜像 RootfsOnly 首次挂载后通过 `materializeRootfsOnlySnapfiles` 拷贝到普通目录并立即卸载释放 ublk 设备。"
+      ],
+      "metrics": [
+        {
+          "label": "Recovery Kernel Requirement",
+          "value": "Linux >= 6.6 (UBLK_F_USER_RECOVERY | REISSUE)"
+        },
+        {
+          "label": "Recovery Window / Dial Retry",
+          "value": "60s recovery / 90s DefaultDialRetryBudget"
+        },
+        {
+          "label": "Block Pre-Flush Chunk",
+          "value": "16 MiB (preFlushBlockChunkBytes, sequential)"
+        },
+        {
+          "label": "Shared Snapfiles Warm Cache",
+          "value": "max 16 idle entries, 10m TTL"
+        },
+        {
+          "label": "Typical Kernel ublks_max",
+          "value": "64 (shared by active VMs + warm pool)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_capture_linux.go",
+          "symbol": "preFlushBlockDevice",
+          "note": "对 /dev/ublkbN 执行 16MiB 分片 sync_file_range 预刷与 unix.Fsync 权威刷盘"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_coordinator.go",
+          "symbol": "productionCaptureLease.Verify",
+          "note": "核验 Firecracker 根盘与 ublkd exclusive/writable/running 块设备归属一致"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/overlaybd.go",
+          "symbol": "blockDeviceSize",
+          "note": "通过 BLKGETSIZE64 ioctl 获取 ublk 块设备虚拟容量"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/shared_snapfiles.go",
+          "symbol": "acquireSharedSnapfiles",
+          "note": "管理共享只读 snapfiles ublk 设备、ext4 挂载、RootfsOnly 物化卸载与 LRU 清理"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/ublkd/list.go",
+          "symbol": "Device",
+          "note": "定义 ublk 设备元数据模型及 90s 退避重连协议"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path（分片 ublk 预刷与零 snapfiles ublk 元数据准备）",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints（Pause 立即释放独占 RW ublk 回热池）"
+      ]
+    },
+    {
+      "id": "runtime-agent",
+      "title": "Firecracker Runtime Agent",
+      "subtitle": "节点级 DaemonSet（UDS RPC、Native 缓存/发布、多版本资产与就绪巡检）",
+      "layer": "L1",
+      "category": "fastlet",
+      "summary": "以节点级 DaemonSet（`firecracker-runtime`）运行的特权守护进程，通过 `/run/fast-sandbox/firecracker/runtime.sock` 提供带两阶段日志的 Native 制品拉取/发布/租约管理 API，并内置 `hostready` 巡检环负责 Firecracker 多版本二进制与内核安装、节点打标以及 DART P2P 子进程托管。",
+      "mechanisms": [
+        "版本化 UDS HTTP 管理面：监听 `/run/fast-sandbox/firecracker/runtime.sock`（权限 `0660`，属组 `fast-sandbox`，单请求上限 `4 MiB`），提供 9 个 POST JSON RPC：`PinImage`、`UnpinImage`、`LeaseDevices`、`ReleaseDevices`、`ListLeases`、`Compatibility`、`Health`、`PublishImage`、`PreparePublishImage`；强制校验调用方 `PodUID`（空值返回 403）与变更 RPC 的 `RequestID`。",
+        "两阶段追加日志与幂等状态机（`agent/state`）：所有变更 RPC 写入 `<StateRoot>/agent/journal.log` 并 `fsync`，先落 `intent` 行、在锁外执行耗时多 GiB 拉取副作用、成功后更新内存租约/引用计数并落 `result` 行；重启时重放成对记录、丢弃未提交 intent 并自动截断崩溃撕裂尾行，跨 Pod 复用 RequestID 或释放异 Pod 租约返回 `409 Conflict`。",
+        "Native 内容寻址缓存与 stat-identity 校验加速：按 `<StateRoot>/images/<sha256(image)>/` 组织 `rootfs.img`、`vmstate.snap`、`memory.snap` 与最后原子重命名提交的 `manifest.json`；下载流使用 `32 KiB` 缓冲的 `copySparse` 跳过全零块，`PrepareCommittedCacheFile` 回拨 mtime `2s` 并将 `(dev, ino, size, mtime, ctime)` 缓存于 4096 项的 `verifiedDigestCache` 避免重复哈希多 GiB 文件。",
+        "S3 对象存储与 FSEP-0007 预发布协议：`livePullClient` 每次按挂载的 `fast-sandbox-artifact-store` ConfigMap 与 `registry.json` 热解析 S3 凭据；`PreparePublishImage` 零网络 I/O 计算确定性 `ManifestRef`（`<storeRoot>/<digest16>/manifest.json`）与 `ArtifactDigest` 供 Fastlet 本地预提交，`PublishImage` 严格按「制品 + 状态包 + SHA256SUMS -> manifest.json -> index/<sha256(key)>.json」顺序上传（Checkpoint 不写 index）。",
+        "节点就绪巡检与多版本资产交付（`hostready`）：默认每 `5m`（失败 `15s` 重试）热重载 `/etc/fast-sandbox/agent-config/agent.yaml`，先校验并原子安装镜像内置或远程下载的 Firecracker/Jailer 多版本对（`/opt/fast-sandbox/firecracker/versions/{1.16.1,1.17.0}` + `catalog.json`）与共享内核目录（`kernels/`），再依次执行架构/内核/KVM/TUN/内存/StateRoot/资产/OCI `ublkd` 检查并更新 Node 标签与 `FirecrackerReady` Condition。",
+        "优雅滚动更新与 Drain 栅栏：DaemonSet 配置 `maxSurge: 0`、`terminationGracePeriodSeconds: 60`；`preStop` 钩子写入 `/run/fast-sandbox/firecracker/draining`（及 OCI `draining`）并等待 `5s`，Fastlet `CheckNodeRuntimeHealth` 立即拦截新建未钉扎请求，服务关闭优雅等待 `DefaultShutdownTimeout=45s`，客户端内置 `90s` UDS 拨号重试穿越滚动重启窗口。"
+      ],
+      "metrics": [
+        {
+          "label": "Control Socket & Mode",
+          "value": "/run/fast-sandbox/firecracker/runtime.sock (0660)"
+        },
+        {
+          "label": "HostReady Recheck / Retry",
+          "value": "5m (DefaultInterval) / 15s (FailureRetry)"
+        },
+        {
+          "label": "Graceful Shutdown / Client Dial Budget",
+          "value": "45s / 90s (100ms->500ms backoff)"
+        },
+        {
+          "label": "Verified Digest Cache Cap",
+          "value": "4096 entries (100ms settle, 2s backdate)"
+        },
+        {
+          "label": "Manifest / Request Size Limits",
+          "value": "1 MiB manifest / 4 MiB RPC body"
+        },
+        {
+          "label": "Managed Firecracker Versions",
+          "value": "1.16.1 (legacy) & 1.17.0"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/firecracker-runtime/main.go",
+          "symbol": "run",
+          "note": "组装 UDS 服务器、livePullClient、hostready 巡检与 DART 托管进程"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/server/server.go",
+          "symbol": "Server.ServeHTTP",
+          "note": "UDS HTTP/JSON 路由、PodUID 鉴权、RequestID 强制校验与 Drain 清理"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/server/service.go",
+          "symbol": "Service",
+          "note": "整合拉取器、发布器、预发布器与持久化租约状态机"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/state/leases.go",
+          "symbol": "State.run",
+          "note": "两阶段 journal 写入、请求去重与崩溃重放恢复"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/cache.go",
+          "symbol": "stageFile",
+          "note": "稀疏落盘 copySparse、inode stat-identity 摘要缓存与原子 manifest 提交"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/publish.go",
+          "symbol": "Client.PublishImage",
+          "note": "PreparePublishImage 零 I/O 寻址与按序对象存储发布"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/hostready/manager.go",
+          "symbol": "Manager.pass",
+          "note": "周期性热重载配置、资产安装、宿主机检查与 Node 标签同步"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/hostready/checks.go",
+          "symbol": "runChecks",
+          "note": "执行 9 项宿主机与 OCI 运行时就绪检查"
+        }
+      ],
+      "proposals": [
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection（多版本资产原子发布与 catalog.json 管理）",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints（PreparePublishImage 预发布身份计算）"
+      ]
+    },
+    {
+      "id": "overlaybd-ublkd",
+      "title": "OverlayBD ublkd & fsb-vm Toolkit",
+      "subtitle": "按需块拉取守护进程、LSMT Hybrid 层栈与 OCI 快照打包/本地缓存",
+      "layer": "L1",
+      "category": "storage",
+      "summary": "运行在 `firecracker-runtime` DaemonSet 内的节点级 OverlayBD 块存储守护进程（`overlaybd-ublkd`）及配套 `fsb-vm` 工具链，通过 `/run/fast-sandbox/overlaybd/ublkd.sock` 将远端 OCI zfile 层与本地 LSMT Hybrid 可写上层按需合成 `/dev/ublkbN` 块设备，支撑毫秒级懒加载启动、增量 Diff 内存层叠及本地预发布钉扎。",
+      "mechanisms": [
+        "单节点共享守护进程与代际隔离套接字：`build/oci/node-daemon.sh` 通过 `flock -n` 持有 `daemon.lock`，生成随机 `boot_id` 套接字 `ublkd.<boot_id>.sock` 并由符号链接 `ublkd.sock` 指向；`fsb-vm` 的 `dialUblkdSocket` 在 `List` 与 `Release` 之间钉扎目标套接字的 `(path, dev, ino, ctime)` 防止守护进程重启复用 `dev_id` 导致误删他机设备。",
+        "HTTP-over-UDS 控制面与并发 Add 栅栏：暴露 `GET /v1/ping`、`GET /v1/list`、`POST /v1/add`（共享只读 snapfiles）、`POST /v1/acquire`（`mode=\"exclusive\"` 从热池借出可写根盘）、`POST /v1/release`（归还热池或销毁）和 `POST /v1/del`；`FenceAdd` 通过写入失效配置探测并等待并发在途 Add 守卫完全退出。",
+        "热池与节点级文件块缓存：配置 `OVERLAYBD_POOL_LOW=4`/`HIGH=8`/`SIZE_GB=30` 预创建空闲 ublk 设备加速 `acquire`；`service.json` 配置 `<StateRoot>/overlaybd/cache` 稀疏文件缓存（默认 `16 GiB`，`refillSize=1048576` 即 1 MiB 远端 HTTP Range 粒度，`workpoolSize=8`，Prometheus 指标端口 `9863`），并将 `instance-id` 与 `daemon/state/` 独立存于 `<StateRoot>/overlaybd/daemon/` 以确保清理缓存不破坏 ublk 热恢复状态。",
+        "进程内 LSMT Hybrid 上层与双模式 OCI 制品：`writeRootfsConfig` 设置 `createIfMissing: true, rwType: \"hybrid\"` 由 `overlaybd-ublkd` 在进程内创建稀疏可写上层（免去热路径 fork `overlaybd-create`）；Full/Checkpoint 采用双镜像（`<id>_rootfs` + `<id>_snapfiles` ext4），RootfsOnly 采用单镜像 `<id>_rootfs` 将 <=1MiB `VMManifest` 及可选 `vault.json`/`policy.json` 嵌入 <=8MiB OCI config（`io.fast-sandbox.rootfs-only.v1`）。",
+        "增量 Diff 内存层叠打包与自动层合并：`fsb-vm pack` 并行执行 `packRootfs`（`overlaybd-commit -z --bs 16`）与 `captureAndSealSnapfiles`（`--bs 64`）；存在父 `snapfiles` 链时通过 `captureIncrementalSnapfiles` 在父层上挂载可写上层，按 `SEEK_DATA` 仅向预分配 `memfile` 打入脏页补丁；当层链达到 `max-rootfs-layers=24` 时调用 `overlaybd-merge` 合并最新 `squash-layers=16` 层并保护 `BaseLayers` 模板基底层。",
+        "本地 Blob/Manifest 硬链接钉扎与 Provisional 异步打包（FSEP-0007）：`<StateRoot>/oci/blobs/sha256/`（默认 16 GiB / 4096 文件 / 1 GiB 磁盘保留）通过 `retainBlobLink` 与 `cachedLowers` 硬链接到实例 `.local-blobs/`（`st_nlink > 1` 免疫 LRU 淘汰）直接供 OverlayBD `lower.File` 零网络读取；Pause 支持 `provisional_staged` 异步打包（`packSem=2`、`uploadSem=2`、最多 8 个/16 GiB 发布钉扎任务），使 Pause 在本地捕获后立刻返回可恢复。",
+        "可执行文件运行时背书校验：守护进程启动后由 `fsb-vm qualify-backend` 生成 `ublkd.sock.qualification.json`；Fastlet 执行 RootfsOnly 捕获前通过 `readOverlayBDBundle` 校验 `/opt/fast-sandbox/oci/current/SHA256SUMS` 与 `REVISION` 中的 `libexec/overlaybd-ublkd` 摘要，并经 `backendidentity.VerifyWithRetry` 核验正在运行的守护进程身份。"
+      ],
+      "metrics": [
+        {
+          "label": "Control Socket & Metrics",
+          "value": "/run/fast-sandbox/overlaybd/ublkd.sock / :9863/metrics"
+        },
+        {
+          "label": "Node Block Cache & Refill",
+          "value": "16 GiB / 1 MiB (4KiB..64MiB pow2)"
+        },
+        {
+          "label": "Warm Pool Defaults (Dev DS)",
+          "value": "low=4, high=8, size=30 GiB"
+        },
+        {
+          "label": "Local Blob / Manifest Cache",
+          "value": "16 GiB / 4096 files (1 GiB reserve); 128 MiB manifest LRU"
+        },
+        {
+          "label": "zfile Commit Block Size",
+          "value": "rootfs=16 KiB, snapfiles=64 KiB, threads=1"
+        },
+        {
+          "label": "Layer Squash Policy",
+          "value": "trigger >= 24 layers, merge newest 16"
+        },
+        {
+          "label": "Fastlet Pack / Upload / Pin Caps",
+          "value": "2 packs / 2 uploads / 8 tasks / 16 GiB pins"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "build/oci/node-daemon.sh",
+          "symbol": "attest_backend",
+          "note": "拉起 overlaybd-ublkd、配置缓存/热池/热恢复参数并生成 qualification 背书"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/ublkd.go",
+          "symbol": "ublkdClient",
+          "note": "实现 ublkd UDS HTTP 控制客户端、套接字代际钉扎与 FenceAdd 栅栏"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/overlaybd.go",
+          "symbol": "writeRootfsConfig",
+          "note": "生成 LSMT Hybrid config.v1.json、增量 snapfiles 配置与 zfile 提交参数"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/pack.go",
+          "symbol": "packFullBundle",
+          "note": "并行打包 rootfs/snapfiles、Diff 内存补丁与 overlaybd-merge 层压缩"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-vm/blob_cache.go",
+          "symbol": "cachedLowers",
+          "note": "本地 checkpoint blob 缓存硬链接钉扎与基于 st_nlink 的 LRU 淘汰"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/artifact_store_oci.go",
+          "symbol": "ociArtifactProvider.tryRecordProvisionalCheckpoint",
+          "note": "Fastlet 侧 OCI 联合挂载、provisional 异步打包与发布预算管理"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/ocitemplate/rootfs_metadata.go",
+          "symbol": "EncodeRootfsConfig",
+          "note": "单镜像 RootfsOnly OCI config 元数据与状态文件编码/校验"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_qualification.go",
+          "symbol": "readOverlayBDBundle",
+          "note": "校验 /opt/fast-sandbox/oci/current 的 SHA256SUMS/REVISION 与 ublkd 身份"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path（单镜像 RootfsOnly OCI 格式与运行态背书）",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints（预发布本地缓存提交、硬链接钉扎与 Provisional 异步打包）"
+      ]
+    },
+    {
+      "id": "dart-p2p",
+      "title": "DART P2P Artifact Accelerator",
+      "subtitle": "HRW 一致性哈希节点块缓存与预签名 S3 代理数据面",
+      "layer": "L1",
+      "category": "network",
+      "summary": "由 `firecracker-runtime` 托管的节点级 P2P 制品分发守护进程（Stage-2 数据面），以独立子进程在集群网络内通过 Headless Service DNS 发现对等节点、采用 HRW 放置策略共享多 GiB 块缓存，并对 Native/S3 大文件拉取提供透明代理与零中断直连回退。",
+      "mechanisms": [
+        "前缀路由预签名协议：`agent.Client` 配置 `WithPeerGateway` 后，仅对大体积原生制品（`rootfs`/`vmstate`/`memory`）调用 `s3.presignGET` 并请求 `GET http://127.0.0.1:8145/dart/<presigned-s3-url>`；`index` 与 `manifest` 元数据始终直连 S3 以严格保留 404 语义。",
+        "三平面地址与 HRW 稳定身份：子进程监听客户端环回面 `127.0.0.1:8145`、管理面 `127.0.0.1:8147`（`/healthz`、`/metrics`）以及节点间块传输面 `:9000`（`PeerAdvertise=<FAST_SANDBOX_NODE_IP>:9000`）；`SelfID` 读取宿主机挂载的 `/etc/hostname`（而非易变的 Pod 名）以稳定 HRW 键空间，并将块缓存隔离至 `<StateRoot>/cache/p2p-<nodeID>`。",
+        "集群无头服务对等发现：`firecracker-runtime` 运行在集群 Pod 网络（非 `hostNetwork`）以访问 CoreDNS，通过 `-discover=dns:dart.fast-sandbox-system.svc.cluster.local:9000` 发现同伴；`discover` 为空时退化为单节点本地缓存模式。",
+        "监督进程生命周期与指数退避重启：`dart.Manager` 负责拉起子进程、每 `2s`（超时 `1s`）探测管理面 `/healthz` 并维护原子状态 `healthy`；健康探活成功即重置退避，崩溃时按 `1s -> 2s -> ... -> 30s` 指数退避重启，退出时发 `SIGTERM` 并最多等待 `5s`（`gracefulStopTimeout`）后 `SIGKILL`。",
+        "故障隔离与直连 S3 自动降级：`getArtifact` 遇到网关连接错误、5xx（502/503）或路由前缀漂移（400）时记录告警日志并无缝回退至 header-signed 直连 S3；`P2PUp` 仅作为 `HealthResponse` 信息字段上报，DART 异常永不导致 `runtime-agent` 不可用。",
+        "外部 P2P 网关可插拔：`agentConfig.P2P` 支持互斥配置 `p2p.dart`（内嵌子进程）或 `p2p.gateway`（外部已运行网关，自定义 `routePrefix`，配独立 `gatewayProber` 2s 探活），空配置则完全走直连 S3。"
+      ],
+      "metrics": [
+        {
+          "label": "Client / Admin / Peer Ports",
+          "value": "127.0.0.1:8145 / 127.0.0.1:8147 / :9000"
+        },
+        {
+          "label": "Default Cache Size",
+          "value": "20GiB (dart pkg) / 8GiB (agent config)"
+        },
+        {
+          "label": "Route Prefix",
+          "value": "/dart/ (defaultPeerRoutePrefix)"
+        },
+        {
+          "label": "Health Probe Cadence / Timeout",
+          "value": "2s / 1s (GET /healthz)"
+        },
+        {
+          "label": "Restart Backoff & Stop Grace",
+          "value": "1s..30s exp backoff / 5s SIGTERM grace"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/dart/manager.go",
+          "symbol": "Manager.Run",
+          "note": "DART 子进程参数拼装、健康探测、指数退避重启与优雅停止监督器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/agent/pull.go",
+          "symbol": "Client.getArtifactViaGateway",
+          "note": "S3 预签名转 /dart/ 代理拉取与网关异常自动回退直连 S3"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/firecracker-runtime/main.go",
+          "symbol": "run",
+          "note": "组装 DART/外部网关配置、节点主机名 HRW 身份与 gatewayProber"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/firecracker-runtime/config.go",
+          "symbol": "agentP2PConfig",
+          "note": "p2p.dart 与 p2p.gateway 互斥配置解析与默认参数归一化"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "config/dev/agent-config.yaml",
+          "symbol": "p2p.dart",
+          "note": "默认集群 DNS 发现地址与 8GiB 缓存配置示例"
+        }
+      ],
+      "proposals": []
+    },
+    {
+      "id": "jailer-cage",
+      "title": "Firecracker Jailer & Cgroup Cage",
+      "subtitle": "chroot 隔离、槽位 NetNS、clone3 原子入 cgroup v2 与设备/快照挂载",
+      "layer": "L3",
+      "category": "security",
+      "summary": "包裹每个 Firecracker VMM 进程的安全与资源隔离笼，通过 `jailer` 建立独立 `chroot` 文件系统视图与每槽位网络命名空间，在进程创建原子时刻以 `clone3(CLONE_INTO_CGROUP)` 放入专属 cgroup v2 叶节点，并动态对齐 `/dev/kvm` 与快照/Spill 挂载点。",
+      "mechanisms": [
+        "原子 cgroup v2 放置（无逃逸窗口）：`startCommandInCgroup` 通过 Go `syscall.SysProcAttr{UseCgroupFD: true, CgroupFD: fd}` 调用 Linux `clone3(CLONE_INTO_CGROUP)`，确保 VMM 进程自诞生起即归属 Sandbox 叶 cgroup，永不占用 Fastlet 自身 cgroup 预算；`OpenBackend` 启动前先运行 `probeAtomicCgroupLaunch` 验证 seccomp 与 cgroup v2 委托权限。",
+        "标准 Jailer 命令行与布局：`launchConfig.buildArgv` 以 `--id <sandboxID[:32]>`（匹配 NodeJanitor 残留进程匹配器）、`--netns <slotNetNS>`、`--uid 0 --gid 0`、`--exec-file <vmmBin>`、`--chroot-base-dir <StateRoot>/jails` 启动 `jailer`，经 `--` 透传 `--api-sock /api.sock --log-path /fc.log`；宿主机可见根路径为 `<StateRoot>/jails/<execBase>/<id[:32]>/root/`。",
+        "启动与恢复文件注入策略：`prepareStartJail` 对根盘与已钉扎内核文件执行 `syscall.Mount(..., MS_BIND)` 绑定进 jail 根（内核暴露为 `/rootfs-kernel`）；`prepareRestoreJail` 对 OCI 的 `rootfs.dev`、`vmstate.snap`、`memory.snap` 走 bind-mount，而对 Native 的 `rootfs.img` 优先 `os.Link` 硬链接共享同一 inode（确保 `os.SameFile` 校验与原地落盘一致），快照文件走 `linkOrCopy` 进入 `/snapshots/`。",
+        "Spill 区域与转储目录编排：`prepareSnapshotSpillAt` 将宿主 `/spill` 绑定进 jail 根内的 spill 子目录，Full/Checkpoint 转储时 Firecracker 直接向 chroot 相对路径 `/spill/<snapshotID>/...` 或 `/snapshot-dump/...` 写出状态与内存文件，缩短 Pause 停顿。",
+        "运行期 `/dev/kvm` 设备节点重绑定：`launchAndDialVMM` 等待 `<jailRoot>/api.sock` 就绪后、首次 VM 配置或快照加载前执行 `AlignJailKVM`，按宿主机 `/dev/kvm` 的 `st_rdev` 重建 `<jailRoot>/dev/kvm` 而不触碰宿主机设备。",
+        "可执行文件跨 inode 身份核验：因 Jailer 会将选中的 `firecracker` 二进制复制入 chroot 生成新 inode，`qualifyVMMExecutable` 在 RootfsOnly 捕获前对 `/proc/<pid>/exe` 与已安装的受管发布路径分别计算 SHA-256 进行内容比对。",
+        "非 Jailer 直连模式对齐与严密清理：当 `JailerPath` 为空时通过 `nsenter --net=<NetNSPath>` 进入槽位网空间并用 cwd 符号链接解析相对驱动路径；`VMMEngine.Cleanup` 严格在确认进程退出且 Action 退役后卸载并移除 jail 根、套接字与临时文件。"
+      ],
+      "metrics": [
+        {
+          "label": "Sandbox ID Truncation Limit",
+          "value": "32 chars (firecrackerIDLimit)"
+        },
+        {
+          "label": "Chroot Layout",
+          "value": "<StateRoot>/jails/<execBase>/<id[:32]>/root/"
+        },
+        {
+          "label": "Chroot API Socket & Log",
+          "value": "/api.sock & /fc.log"
+        },
+        {
+          "label": "Jailed UID / GID",
+          "value": "0 / 0 (root inside jail)"
+        },
+        {
+          "label": "Cgroup Placement Syscall",
+          "value": "clone3(CLONE_INTO_CGROUP) via UseCgroupFD"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/launcher.go",
+          "symbol": "launchConfig.buildArgv",
+          "note": "构造 jailer 与 direct+nsenter 启动参数及 chroot 路径布局"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/process_cgroup_linux.go",
+          "symbol": "startCommandInCgroup",
+          "note": "通过 UseCgroupFD/clone3 将 VMM 进程原子放入目标 cgroup v2 叶节点"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/backend.go",
+          "symbol": "probeAtomicCgroupLaunch",
+          "note": "启动前探测 CLONE_INTO_CGROUP 与 seccomp/cgroup 委托可用性"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/vmm_engine.go",
+          "symbol": "VMMEngine.prepareRestoreJail",
+          "note": "在 jail 根内建立 rootfs/snapshots/kernel/spill 硬链接与 bind-mount"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/mount_linux.go",
+          "symbol": "bindMount",
+          "note": "封装 Linux MS_BIND 挂载与卸载原语"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/vmm_selection.go",
+          "symbol": "qualifyVMMExecutable",
+          "note": "跨 Jailer 复制 inode 校验 /proc/<pid>/exe 与受管版本 SHA-256"
+        }
+      ],
+      "proposals": [
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection（固定版本选择传入 Jailer --exec-file）",
+        "FSEP-0006: Fastlet Runtime Interfaces（隔离笼清理严格后置于退出确认与 Action 退役）"
+      ]
+    },
+    {
+      "id": "firecracker-vmm",
+      "title": "Firecracker VMM & DirectVM Engine",
+      "subtitle": "DirectVM 协调器、多版本 VMM 生命周期、快照恢复/增量捕获与 Balloon 控面",
+      "layer": "L3",
+      "category": "vm",
+      "summary": "基于 FSEP-0006 `directvm.Coordinator` 与 `firecracker.VMMEngine` 的 microVM 控制与执行引擎，通过每实例 Unix Socket REST API 驱动 Firecracker（v1.16.1 / v1.17.0）完成 Full/Checkpoint 快照恢复、RootfsOnly 冷启动、Diff 增量内存捕获、带日记围栏的 RootfsOnly 事务捕获及 virtio-balloon 软内存回收。",
+      "mechanisms": [
+        "FSEP-0006 DirectVM 状态机与持久化围栏：`directvm.Coordinator` 统一编排 `ArtifactStore`、`InstanceStorage`、`InstanceStore`、`VMM`/`VMMState` 与网络/cgroup/Infra，严格遵循 `Preparing -> Starting -> Running -> Reaping | TerminalFailed` 落盘顺序；`StopAndMarkReaping` 先同步证明 VMM 退出释放 Guest RSS，再异步 `ReapSandbox` 回收外围资源。",
+        "多版本选择与双次版本核验（FSEP-0002）：`firecrackervmm.Resolve` 从 `<VMMDir>/catalog.json` 精确匹配 manifest 声明的 `1.16.1` 或 `1.17.0`（缓存按 `path/dev/ino/size/mtime` 去重子进程 `--version` 探测）；`launchAndDialVMM` 启动后再次调用 `GET /version` 校验，RootfsOnly 捕获强制门控 `managedRootfsCaptureVersion = \"1.17.0\"`（规避 1.16.1 裸 Pause/Resume vsock 缺陷）。",
+        "Snapshot Restore 严格 API 顺序：`configureRestoreVM` 将 `PUT /snapshot/load` 作为首条配置请求（含 `mem_backend.backend_type=\"File\"`、`track_dirty_pages` 与 `network_overrides` 替换宿主机 TAP），`resume_vm=false` 加载后经 `PATCH /vm` (`Resumed`) 恢复，并 best-effort 通过 `syncGuestClockForVM`（10s 超时）走 vsock 校准无 RTC 的 Guest 时钟。",
+        "RootfsOnly 冷启动与资源覆盖（FSEP-0001 / FSEP-0005）：`VMMEngine.Start` 通过 `PinKernel` 将选定内核钉扎到私有只读 inode 校验 SHA-256，调用 `firecrackerconfig.RootfsBoot` 依次配置 `/boot-source`、`/machine-config`（支持 ResourceAware 覆盖 vCPU/RAM）、`/drives/<id>`（`Writeback`）、`/network-interfaces/eth0`、`/vsock`（`guest_cid=3`）、`/entropy` 与 FPR `/balloon`，启动后 `verifyRunningBoot` 回读 `GET /machine-config` 验证生效。",
+        "Full & Diff 内存快照捕获：`captureFull` 先校验父 `snapfiles` 与 4 KiB 空洞保真并完成容量门控，在 `spillBudget` 槽位内暂停 VM、推进 `ConsumeDirtyEpoch`、执行 `PUT /snapshot/create`（`Full` 或 `Diff`）、冻结 OCI upper 或 reflink native 根盘，支持 `KeepPaused`（Pause 场景）或无取消上下文立即恢复源 VM。",
+        "日记化 RootfsOnly 事务状态机：`captureJournal` 在 `<sandboxDir>/rootfs-capture/capture.json` 持久化状态机 `prepared -> freezing -> pausing -> flushing -> cutting -> recovering -> recovered | aborted | quarantined`；`rootfsCapture.run` 在 `10s` 租约与 `10s` 恢复超时下串联 `Guest.FreezeAndWait` -> `VM.Pause` -> `Flush` -> `Cut` -> `VM.Resume` -> `Guest.ThawAndWait`，异常时自动隔离围栏并在重启后经 `RecoverCapture` 幂等收敛。",
+        "Fail-closed 观测与多维度进程退出证明：`VMMEngine.Inspect` 仅在叶 cgroup 确认空且已追踪句柄退出或 PID `ESRCH` 时才报告 `VMProcessExited`，套接字不可达但未证退出时强制降级为 `VMProcessUnknown`；`Stop` 联动 tracked handle、`RuntimeCgroups` 与 `NodeCleanup`（`2s` 轮询退出），防止僵尸 VM 泄漏。",
+        "VirtIO-Balloon 运行期软回收控制：`balloonController` 通过 Per-Sandbox API Socket 封装 `GET /balloon`、`PATCH /balloon`、`PATCH /balloon/statistics` 与 `GET /balloon/statistics`，将无设备或 `stats_polling_interval_s=0` 的 400/404 精准映射为 `ErrBalloonUnsupported` / `ErrBalloonStatsDisabled`，支撑 Fastlet L1 软回收器动态调节 `65535 <-> 2s` 采样与充放气。"
+      ],
+      "metrics": [
+        {
+          "label": "Supported VMM Releases",
+          "value": "1.16.1 & 1.17.0 (RootfsOnly capture requires 1.17.0)"
+        },
+        {
+          "label": "Default Boot / Stop Timeouts",
+          "value": "60s boot / 2s stop (20ms poll)"
+        },
+        {
+          "label": "RootfsOnly Lease & Recovery",
+          "value": "10s freeze lease / 10s recovery timeout"
+        },
+        {
+          "label": "Guest Clock Sync Timeout",
+          "value": "10s (best-effort over vsock)"
+        },
+        {
+          "label": "API Response Cap",
+          "value": "4 MiB (maxResponseBytes)"
+        },
+        {
+          "label": "DirectVM Instance Phases",
+          "value": "Preparing -> Starting -> Running -> Reaping | TerminalFailed"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/vmm_engine.go",
+          "symbol": "VMMEngine",
+          "note": "实现 Firecracker Start/Restore/Inspect/Stop/Cleanup/Capture/RecoverCapture 核心引擎"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/client.go",
+          "symbol": "Client",
+          "note": "基于每实例 Unix Socket 的 Firecracker REST API 客户端"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/restore.go",
+          "symbol": "configureRestoreVM",
+          "note": "驱动 PUT /snapshot/load 首调用约束、network_overrides 与脏页跟踪"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/balloon.go",
+          "symbol": "balloonController",
+          "note": "通过 VMM REST API 暴露 virtio-balloon 配置、扩缩容与统计采样控制"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_transaction.go",
+          "symbol": "rootfsCapture.run",
+          "note": "编排 Freeze -> Pause -> Flush -> Cut -> Resume -> Thaw 事务与失败隔离"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/rootfs_journal.go",
+          "symbol": "captureJournal",
+          "note": "持久化 capture.json 状态机防崩溃失锁与重放漂移"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/firecrackervmm/selection.go",
+          "symbol": "Resolve",
+          "note": "基于 catalog.json 精确解析多版本 Firecracker/Jailer 对并校验版本"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/directvm/coordinator.go",
+          "symbol": "Coordinator",
+          "note": "FSEP-0006 引擎无关 DirectVM 生命周期、快照与恢复协调器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/runtime/firecracker/clock.go",
+          "symbol": "syncGuestClockForVM",
+          "note": "恢复后通过 guest-control vsock 校准 Guest 墙上时钟"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path",
+        "FSEP-0002: Firecracker Multi-Version Delivery and Selection",
+        "FSEP-0005: CPU and Memory Overrides for Rootfs-Only Sandbox Creation",
+        "FSEP-0006: Fastlet Runtime Interfaces",
+        "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints"
+      ]
+    },
+    {
+      "id": "guest-kernel-virtio",
+      "title": "Guest Kernel, VirtIO & Guest Control",
+      "subtitle": "vmlinux、VirtIO 设备栈、fsb-guest-control (Vsock/FIFREEZE) 与 sandbox-init",
+      "layer": "L3",
+      "category": "vm",
+      "summary": "运行在 microVM 内的 Linux Guest 内核、VirtIO 半虚拟化驱动栈及用户态控制与守护组件，通过 `virtio-balloon`（Free-Page Reporting + Stats VQ）向宿主机主动返还空闲内存，通过 `AF_VSOCK` 承载 `fsb-freeze-v1` 协议完成 `ext4` 冻结/解冻与时钟同步，并由 `sandbox-init` 监督容器业务进程与注入的 Infra 组件。",
+      "mechanisms": [
+        "完整 VirtIO 设备配置栈（`firecrackerconfig`）：冷启动与构建期配置 `virtio-blk`（根盘 `Writeback` 缓存）、`virtio-net`（`eth0` 静态 MAC/IP/Gateway/MTU 克隆网络）、`virtio-rng`（`/entropy` 硬件熵源）、`virtio-vsock`（`guest_cid=3`、`uds_path=guest-control.sock`）与 `virtio-balloon`。",
+        "Free-Page Reporting 与 Stats VQ 停泊机制：`FreePageReportingBalloon` 默认安装 `amount_mib=0, deflate_on_oom=true, free_page_reporting=true, stats_polling_interval_s=65535`（~18.2 小时）；构建期探测 `/sys/module/virtio_balloon` 与 `/sys/module/page_reporting` 并向串口输出 `SANDBOX_FREE_PAGE_REPORTING_READY`，既零开销返还空闲页又预先协商 `VIRTIO_BALLOON_F_STATS_VQ` 供运行期 L1 软回收动态缩短采样间隔。",
+        "Vsock 主机鉴权控制面（`fsb-guest-control`）：Guest 内以 root 运行监听 `AF_VSOCK` 指定端口（默认 `1234`，并发槽位 16，单连接 `5s` 截止，帧上限 `4096 B`），严格校验 `peer.CID == unix.VMADDR_CID_HOST`；宿主机侧通过 Firecracker 私有 UDS 发送 `CONNECT 1234\\n` 等待 `OK <port>\\n` 握手（路径 >=108 字节时通过 `/proc/self/fd/<dirfd>/<name>` 绕过 `sun_path` 长度限制）。",
+        "单实例崩溃围栏与可执行指纹：`cmd/fsb-guest-control` 校验 `/run` 为 `TMPFS_MAGIC` 并以 `O_CREATE|O_EXCL` 创建 `/run/fsb-guest-control.started` 永不自动删除，防止崩溃重启误判前任是否遗留冻结状态；服务启动生成 32 字节随机 `epoch` 并哈希 `/proc/self/exe` 上报 `helperVersion` 供宿主机校验。",
+        "异步租约型 `FIFREEZE`/`FITHAW` 状态机（`fsb-freeze-v1`）：`OpenFilesystem` 强验证目标为精确 `ext4`（`EXT4_SUPER_MAGIC`）挂载点（校验 `/proc/self/mountinfo` 防误冻父目录）；`Manager` 以代际号 `generation` + `operationId` 幂等围栏驱动 `Pending -> Held -> Released | Expired`，异步 goroutine 执行 `unix.IoctlSetInt(fd, 0xc0045877/0xc0045878, 0)` 使 `status`/`thaw` 永不阻塞，租约到期自动解冻，冻结/解冻失败即自我隔离。",
+        "无 RTC 恢复后墙上时钟校准：`fsb-freeze-v1` 的 `settime` 方法绕过冻结代际状态机，校验 `epoch` 后直接调用 `unix.ClockSettime(unix.CLOCK_REALTIME, &timespec)` 修正快照恢复后停滞的 Guest 系统时间，与用户数据面 `execd` 解耦。",
+        "沙箱进程与 Infra 监督器（`cmd/sandbox-init`）：读取 `/.fast/run/infra.json` 与原始 OCI `UID/GID/AdditionalGIDs`，以独立进程组（`Setpgid: true`）并发拉起 Infra 组件（支持 `RestartAlways`/`RestartOnFailure`，100ms 重试间隔）和降权后的用户入口进程，转发 `SIGTERM`/`SIGINT`/`SIGHUP`/`SIGQUIT` 并在用户进程退出时按 `5s` 宽限期清理全体子进程组。"
+      ],
+      "metrics": [
+        {
+          "label": "Vsock Guest CID & Control Port",
+          "value": "CID=3 / Port=1234 (Host CID=2 auth)"
+        },
+        {
+          "label": "Guest Control Protocol & Frame Cap",
+          "value": "fsb-freeze-v1 / 4096 bytes / 16 slots"
+        },
+        {
+          "label": "Max Freeze Lease Range",
+          "value": "default 30s (valid 1ms..1m); host uses 10s"
+        },
+        {
+          "label": "Ext4 Freeze/Thaw Ioctls",
+          "value": "FIFREEZE=0xc0045877 / FITHAW=0xc0045878"
+        },
+        {
+          "label": "Balloon Parked Stats Interval",
+          "value": "65535s (~18.2h, VIRTIO_BALLOON_F_STATS_VQ)"
+        },
+        {
+          "label": "sandbox-init Config & Stop Grace",
+          "value": "/.fast/run/infra.json / 5s SIGTERM grace"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/firecrackerconfig/rootfs.go",
+          "symbol": "RootfsBoot",
+          "note": "定义冷启动 VirtIO-blk/net/vsock/entropy/balloon 完整设备配置及内核钉扎"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/firecrackerconfig/free_page_reporting.go",
+          "symbol": "FreePageReportingBalloon",
+          "note": "配置零目标 FPR 气球与 65535s stats VQ 停泊及 Guest 内核支持探测脚本"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fsb-guest-control/main_linux.go",
+          "symbol": "run",
+          "note": "Guest 控制守护进程入口、/run tmpfs 崩溃标记与挂载点初始化"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/protocol.go",
+          "symbol": "Service.Handle",
+          "note": "实现 fsb-freeze-v1 协议、epoch/generation 围栏、可执行指纹与 settime 分发"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/freeze.go",
+          "symbol": "Manager",
+          "note": "实现异步 FIFREEZE/FITHAW 租约状态机与异常隔离"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/filesystem_linux.go",
+          "symbol": "OpenFilesystem",
+          "note": "校验精确 ext4 挂载点并封装 FIFREEZE/FITHAW ioctl"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/vsock_linux.go",
+          "symbol": "Service.ServeVSock",
+          "note": "监听 AF_VSOCK 并仅放行 VMADDR_CID_HOST 主机连接"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/client.go",
+          "symbol": "Client.Call",
+          "note": "宿主机 Firecracker vsock UDS 握手（CONNECT/OK）与长路径 /proc/self/fd 拨号"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/guestcontrol/clock_linux.go",
+          "symbol": "setGuestClock",
+          "note": "通过 clock_settime(CLOCK_REALTIME) 校准恢复后的 Guest 时钟"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandbox-init/main.go",
+          "symbol": "main",
+          "note": "沙箱内进程与 Infra 组件监督器入口"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/sandbox/supervisor/supervisor.go",
+          "symbol": "Supervisor.Run",
+          "note": "独立进程组拉起 Infra 组件与降权用户进程、信号转发与优雅退出"
+        }
+      ],
+      "proposals": [
+        "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path（基于 vsock + FIFREEZE 的 Guest 根文件系统一致性冻结）",
+        "FSEP-0005: CPU and Memory Overrides for Rootfs-Only Sandbox Creation（复用冷启动配方并透传覆盖机器规格）"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "runtime-agent-to-dart-p2p",
+      "from": "runtime-agent",
+      "to": "dart-p2p",
+      "protocol": "HTTP (127.0.0.1:8145/dart/) + Child Process",
+      "category": "network",
+      "label": "P2P 预签名拉取与子进程托管",
+      "detail": "runtime-agent 监督 DART 子进程生命周期并每 2s 探测 :8147/healthz，将 Native 大文件以 S3 预签名 URL 代理至 /dart/，网关故障时自动回退直连 S3。"
+    },
+    {
+      "id": "runtime-agent-to-host-xfs-reflink",
+      "from": "runtime-agent",
+      "to": "host-xfs-reflink",
+      "protocol": "File I/O / statfs / ioctl(FICLONE)",
+      "category": "storage",
+      "label": "Native 缓存落盘与 XFS 就绪探测",
+      "detail": "runtime-agent 通过 copySparse 将制品落盘至 StateRoot/images/ 与两阶段 journal.log，并在 hostready 巡检中验证 XFS 类型、10GiB 空闲阈值及 FICLONE 支持。"
+    },
+    {
+      "id": "runtime-agent-to-host-kvm",
+      "from": "runtime-agent",
+      "to": "host-kvm",
+      "protocol": "open(O_RDWR) / /proc/cpuinfo / K8s Node Patch",
+      "category": "vm",
+      "label": "KVM 硬件探针与 CPU 兼容标签汇聚",
+      "detail": "hostready 探测 /dev/kvm、/dev/net/tun、vmx/svm 及宿主机 CPU FMS，自动汇聚 Node 标签（kvm、firecracker-node、cpu-template/identity/stepping）和 FirecrackerReady 状态。"
+    },
+    {
+      "id": "runtime-agent-to-overlaybd-ublkd",
+      "from": "runtime-agent",
+      "to": "overlaybd-ublkd",
+      "protocol": "HTTP over UDS (/run/fast-sandbox/overlaybd/ublkd.sock)",
+      "category": "storage",
+      "label": "OCI 工具链核验与 ublkd 探活",
+      "detail": "开启 OCI 模式后，hostready 校验 /opt/fast-sandbox/oci/current 工具链可执行性并在 90s 恢复窗口内轮询 GET /v1/ping 确认节点 ublkd 就绪。"
+    },
+    {
+      "id": "overlaybd-ublkd-to-host-ublk-devices",
+      "from": "overlaybd-ublkd",
+      "to": "host-ublk-devices",
+      "protocol": "io_uring / /dev/ublk-control",
+      "category": "storage",
+      "label": "用户态块设备注册与热池/热恢复",
+      "detail": "overlaybd-ublkd 通过 Linux ublk 内核接口创建并维护 /dev/ublkbN 块设备（含热池与 UBLK_F_USER_RECOVERY 60s 断链重连），按需响应块读写请求。"
+    },
+    {
+      "id": "overlaybd-ublkd-to-host-xfs-reflink",
+      "from": "overlaybd-ublkd",
+      "to": "host-xfs-reflink",
+      "protocol": "File I/O / LSMT / FICLONE / Hardlink",
+      "category": "storage",
+      "label": "Hybrid 上层盘、节点块缓存与 Blob 钉扎",
+      "detail": "在 StateRoot 上维护 LSMT Hybrid writable_data/writable_index、16GiB 稀疏块缓存与硬链接钉扎的 oci/blobs/sha256，并在快照暂停窗用 FICLONE 毫秒级冻结切片。"
+    },
+    {
+      "id": "jailer-cage-to-host-kvm",
+      "from": "jailer-cage",
+      "to": "host-kvm",
+      "protocol": "stat(2) + mknod(S_IFCHR|0600)",
+      "category": "security",
+      "label": "Jailed /dev/kvm 设备号动态重绑定",
+      "detail": "Jailer 启动后、首次 VM 配置前，Fastlet 对比宿主机与 chroot 内 /dev/kvm 的 st_rdev 并在不一致时以 mknod 重建，兼容动态 minor 的厂商 KVM 内核。"
+    },
+    {
+      "id": "jailer-cage-to-firecracker-vmm",
+      "from": "jailer-cage",
+      "to": "firecracker-vmm",
+      "protocol": "chroot + setns + clone3(CLONE_INTO_CGROUP)",
+      "category": "security",
+      "label": "沙箱隔离启动与挂载视图注入",
+      "detail": "通过 clone3 原子置入叶 cgroup 并由 jailer 切入槽位 NetNS 与 chroot 根目录，向 Firecracker 注入 rootfs/kernel/snapshots/spill 挂载并暴露 /api.sock。"
+    },
+    {
+      "id": "firecracker-vmm-to-host-kvm",
+      "from": "firecracker-vmm",
+      "to": "host-kvm",
+      "protocol": "ioctl (/dev/kvm)",
+      "category": "vm",
+      "label": "KVM vCPU 虚拟化与脏页位图跟踪",
+      "detail": "Firecracker 打开对齐后的 /dev/kvm 创建与运行 vCPU，并借助 track_dirty_pages 读取 KVM 脏页位图以生成稀疏 Diff 增量内存快照。"
+    },
+    {
+      "id": "firecracker-vmm-to-host-xfs-reflink",
+      "from": "firecracker-vmm",
+      "to": "host-xfs-reflink",
+      "protocol": "File I/O / mmap / FICLONE",
+      "category": "storage",
+      "label": "Native 根盘、内存映射与 Spill 转储",
+      "detail": "Native 路径通过硬链接/bind-mount 打开 XFS FICLONE 根盘与 file-backed memory.snap，捕获期在 spillBudget 协调下将 vmstate/memory 转储至 /spill 或 StateRoot。"
+    },
+    {
+      "id": "firecracker-vmm-to-host-ublk-devices",
+      "from": "firecracker-vmm",
+      "to": "host-ublk-devices",
+      "protocol": "Block I/O (S_IFBLK) / sync_file_range / fsync",
+      "category": "storage",
+      "label": "OCI 独占根盘与共享只读 Snapfiles",
+      "detail": "OCI 路径将独占可写 /dev/ublkbN 挂载为 rootfs.dev，并从共享只读 snapfiles ext4 读取 vmstate.bin/memfile；RootfsOnly 捕获前先按 16MiB 分片预刷再在暂停窗执行 fsync。"
+    },
+    {
+      "id": "firecracker-vmm-to-guest-kernel-virtio",
+      "from": "firecracker-vmm",
+      "to": "guest-kernel-virtio",
+      "protocol": "VirtIO (blk / net / vsock / balloon / rng)",
+      "category": "vm",
+      "label": "VirtIO 半虚拟化设备面与 Vsock 控制面",
+      "detail": "通过 virtio-blk/net/rng/balloon（FPR 与 stats VQ）连接 Guest 内核，并经 virtio-vsock（CID=3, port 1234）与 fsb-guest-control 交互执行 ext4 冻结/解冻和时钟同步。"
+    }
+  ]
+}
