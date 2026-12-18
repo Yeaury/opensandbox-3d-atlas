@@ -423,19 +423,29 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
           />
           <Edges color={highlighted ? fastletAccent : tokens.materials.chamferEdge} threshold={20} />
         </mesh>
-        {/* Left control bay twin sub-modules */}
-        <RoundedBox args={[1.9, 1.35, 2.1]} radius={0.06} smoothness={2} position={[-2.25, 0.8, -1.25]}>
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
-        </RoundedBox>
-        <RoundedBox args={[1.9, 1.35, 2.1]} radius={0.06} smoothness={2} position={[-2.25, -0.8, -1.25]}>
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
-        </RoundedBox>
-        <RoundedBox args={[1.9, 1.3, 2.0]} radius={0.06} smoothness={2} position={[-2.25, 0.78, 1.25]}>
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
-        </RoundedBox>
-        <RoundedBox args={[1.9, 1.35, 2.0]} radius={0.06} smoothness={2} position={[-2.25, -0.8, 1.25]}>
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
-        </RoundedBox>
+        {/* Left control bay twin sub-modules (brightened satin contrast + front telemetry strips in Dark mode, P2-03) */}
+        {[
+          { pos: [-2.25, 0.8, -1.25] as [number, number, number], col: fastletAccent },
+          { pos: [-2.25, -0.8, -1.25] as [number, number, number], col: tokens.categories.dataplane.primary },
+          { pos: [-2.25, 0.78, 1.25] as [number, number, number], col: tokens.categories.memory.primary },
+          { pos: [-2.25, -0.8, 1.25] as [number, number, number], col: tokens.categories.security.primary },
+        ].map((bay, bIdx) => (
+          <group key={bIdx} position={bay.pos}>
+            <RoundedBox args={[1.9, 1.32, 2.05]} radius={0.06} smoothness={2}>
+              <meshPhysicalMaterial
+                {...anodizedMetalProps(tokens, { variant: 'base' })}
+                color={tokens.mode === 'dark' ? '#243550' : tokens.materials.anodizedBase}
+                emissive={tokens.mode === 'dark' ? '#0f1e36' : '#000000'}
+                emissiveIntensity={tokens.mode === 'dark' ? 0.35 : 0}
+              />
+              <Edges color={tokens.materials.chamferEdge} threshold={24} />
+            </RoundedBox>
+            <mesh position={[0, 0.44, 1.04]}>
+              <boxGeometry args={[1.38, 0.06, 0.03]} />
+              <meshStandardMaterial {...accentEmissiveProps(tokens, bay.col, { active: highlighted })} />
+            </mesh>
+          </group>
+        ))}
         {/* Horizontal mid-rack divider shelf */}
         <mesh position={[1.45, 0.02, 0]}>
           <boxGeometry args={[3.5, 0.05, 4.5]} />
@@ -468,7 +478,12 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         frustumCulled={false}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
+        <meshPhysicalMaterial
+          {...anodizedMetalProps(tokens, { variant: 'base' })}
+          color={tokens.mode === 'dark' ? '#253956' : tokens.materials.anodizedBase}
+          emissive={tokens.mode === 'dark' ? '#10213b' : '#000000'}
+          emissiveIntensity={tokens.mode === 'dark' ? 0.34 : 0}
+        />
       </instancedMesh>
       <instancedMesh
         ref={bladeLedIndigoRef}
@@ -492,7 +507,10 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         {/* Inner corrugated steel body */}
         <mesh>
           <boxGeometry args={[3.86, 2.46, 2.36]} />
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark', map: corrugatedTex })} />
+          <meshPhysicalMaterial
+            {...anodizedMetalProps(tokens, { variant: 'base', map: corrugatedTex })}
+            color={tokens.mode === 'dark' ? '#20314a' : tokens.materials.anodizedBase}
+          />
         </mesh>
         {/* Real 3D steel corrugation ribs */}
         <instancedMesh
@@ -501,7 +519,10 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
           frustumCulled={false}
         >
           <boxGeometry args={[1, 1, 1]} />
-          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
+          <meshPhysicalMaterial
+            {...anodizedMetalProps(tokens, { variant: 'brushed' })}
+            color={tokens.mode === 'dark' ? '#3a5070' : tokens.materials.brushedMetal}
+          />
         </instancedMesh>
         {/* 8 ISO corner twist-lock castings */}
         {[-1.94, 1.94].map((cx) =>

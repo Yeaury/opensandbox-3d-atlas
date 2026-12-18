@@ -720,7 +720,7 @@
       "subtitle": "In-Sandbox Execution, Container Init Mode & Layered Isolation",
       "layer": "L3",
       "category": "dataplane",
-      "summary": "运行在每个容器沙箱或 Firecracker 微虚拟机内部的数据面执行守护进程（默认端口 44772）。统一提供命令执行、有状态 Jupyter 代码解释器、WebSocket PTY、多身份文件读写监控与内部端口代理，并承担 PID 1 托管、延迟运行时绑定、MITM CA 信任同步与多层进程隔离/QoS 治理。",
+      "summary": "运行在每个容器沙箱或 Firecracker 微虚拟机内部的数据面执行守护进程（默认端口 44772）。统一提供命令执行、有状态 Jupyter 代码解释器、WebSocket PTY、多身份文件读写监控与内部端口代理，并承担（容器路径下）PID 1 托管、延迟运行时绑定、MITM CA 信任同步与多层进程隔离/QoS 治理。",
       "mechanisms": [
         "全功能数据面 HTTP/SSE/WebSocket API（pkg/web/router.go）：开放无鉴权 /ping、/ready，其余路由经 accessTokenMiddleware 校验后提供 /command（Shell/argv 前台 SSE 与后台游标日志）、/session（有状态 Shell）、/code 与 /code/contexts（Jupyter 内核 SSE）、/pty 与 /pty/:sessionId/ws（单持有者多旁观者 PTY）、/files/* 与 /files/watch（inotify 监听，OSEP-0036）、/metrics/watch 及 /proxy/{port} 单端口代理",
         "多身份文件隔离执行：/v1/filesystem/:uid/:gid/* 通过内部子命令（runInternalSubcommand）派发对应 Linux UID/GID worker 执行文件读写、权限修改与目录操作，避免主守护进程直接越权",

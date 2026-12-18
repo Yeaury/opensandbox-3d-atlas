@@ -15,6 +15,7 @@ import { anodizedMetalProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
 import { DataConduit } from '../primitives/DataConduit';
+import { ModelAssetSlot } from '../primitives/ModelAssetSlot';
 import {
   ArtifactSilos,
   FastPathLanes,
@@ -44,9 +45,9 @@ const P_FASTLET1_TOP: [number, number, number] = [
   FASTLET_1_WORLD[2],
 ];
 const P_FASTLET1_PROXY: [number, number, number] = [
-  FASTLET_1_WORLD[0] - 2.45,
-  FASTLET_1_WORLD[1] - 0.5,
-  FASTLET_1_WORLD[2] - 1.45,
+  FASTLET_1_WORLD[0] - 1.06,
+  FASTLET_1_WORLD[1] + 1.24,
+  FASTLET_1_WORLD[2] - 1.52,
 ];
 const P_NODE_B_FASTLET = getWorldEntityAnchor('node-b-fastlet');
 
@@ -164,32 +165,36 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('fsb-sandbox-proxy')}
         />
 
-        <OsbCubeRouter
-          id="osb-server"
-          position={L0_CONTROL_BOXES['osb-server'].pos}
-          size={L0_CONTROL_BOXES['osb-server'].size}
-          category="control"
-          title="OpenSandbox Server"
-          subtitle="CompositeSandboxService"
-          badgeText="FastAPI"
-          dimmed={controlDimmed}
-          labelVisible={showL0Labels}
-          scenarioActive={activeEntities.has('osb-server')}
-          activeBranch={osbActiveBranch}
-        />
+        <ModelAssetSlot assetKey="hero-osb-cube-router">
+          <OsbCubeRouter
+            id="osb-server"
+            position={L0_CONTROL_BOXES['osb-server'].pos}
+            size={L0_CONTROL_BOXES['osb-server'].size}
+            category="control"
+            title="OpenSandbox Server"
+            subtitle="CompositeSandboxService"
+            badgeText="FastAPI"
+            dimmed={controlDimmed}
+            labelVisible={showL0Labels}
+            scenarioActive={activeEntities.has('osb-server')}
+            activeBranch={osbActiveBranch}
+          />
+        </ModelAssetSlot>
 
-        <K8sHelmWheel
-          id="k8s-apiserver"
-          position={L0_CONTROL_BOXES['k8s-apiserver'].pos}
-          size={L0_CONTROL_BOXES['k8s-apiserver'].size}
-          category="control"
-          title="Kubernetes API"
-          subtitle="4 FSB CRDs · BatchSandbox"
-          badgeText="CRDs"
-          dimmed={controlDimmed}
-          labelVisible={showL0Labels}
-          scenarioActive={activeEntities.has('k8s-apiserver')}
-        />
+        <ModelAssetSlot assetKey="hero-k8s-helm-wheel">
+          <K8sHelmWheel
+            id="k8s-apiserver"
+            position={L0_CONTROL_BOXES['k8s-apiserver'].pos}
+            size={L0_CONTROL_BOXES['k8s-apiserver'].size}
+            category="control"
+            title="Kubernetes API"
+            subtitle="4 FSB CRDs · BatchSandbox"
+            badgeText="CRDs"
+            dimmed={controlDimmed}
+            labelVisible={showL0Labels}
+            scenarioActive={activeEntities.has('k8s-apiserver')}
+          />
+        </ModelAssetSlot>
 
         <K8sOperatorTower
           id="osb-k8s-operator"

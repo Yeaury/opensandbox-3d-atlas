@@ -79,10 +79,10 @@ export const NODE_B_DART_ANTENNA_WORLD: [number, number, number] = [
  * and the external 3D WatermarkGauge (front-center open gallery at [-0.82, -0.05, +2.32]) 100% unobstructed from L2 camera!
  */
 export const L2_FASTLET_LOCAL_BOXES: Record<string, BoxSpec> = {
-  'fastlet-core': { pos: [-2.45, 0.95, -1.45], size: [2.0, 1.45, 2.3] },
-  'fastlet-proxy': { pos: [-2.45, -0.95, -1.45], size: [2.0, 1.45, 2.3] },
-  'podcgroup-reclaimer': { pos: [-2.45, 0.92, 1.35], size: [2.0, 1.4, 2.2] },
-  'shared-egress': { pos: [-2.45, -0.95, 1.35], size: [2.0, 1.45, 2.2] },
+  'fastlet-core': { pos: [-2.78, 0.96, -1.52], size: [1.76, 1.4, 2.15] },
+  'fastlet-proxy': { pos: [-1.06, 1.24, -1.52], size: [1.54, 1.16, 2.05] },
+  'podcgroup-reclaimer': { pos: [-2.52, 0.92, 1.35], size: [1.92, 1.4, 2.15] },
+  'shared-egress': { pos: [-2.52, -0.95, 1.35], size: [1.96, 1.45, 2.18] },
   'prewarmed-net-slots': { pos: [1.65, -1.65, -0.1], size: [3.8, 0.45, 4.8] },
   'fcvm-rack': { pos: [1.65, 0.25, -0.1], size: [3.8, 3.1, 4.8] },
 };

@@ -62,8 +62,8 @@ const StandbyFastletBody: React.FC<StandbyFastletBodyProps> = ({
         continue;
       }
       const wave = 0.5 + 0.5 * Math.sin(t * (act ? 4.5 : 1.8) + blades[i].phase);
-      const base = isDark ? 0.55 : 0.25;
-      m.emissiveIntensity = base + wave * (hi || act ? 0.95 : 0.45);
+      const base = isDark ? 0.88 : 0.3;
+      m.emissiveIntensity = base + wave * (hi || act ? 1.15 : 0.55);
     }
   });
 
@@ -74,13 +74,22 @@ const StandbyFastletBody: React.FC<StandbyFastletBodyProps> = ({
     dimmed,
   });
 
-  const bladeProps = anodizedMetalProps(tokens, {
-    variant: 'base',
-    highlighted: isHighlighted,
-    accentColor: cat.primary,
-    dimmed,
-    xray: xrayMode,
-  });
+  const bladeProps = {
+    ...anodizedMetalProps(tokens, {
+      variant: 'base',
+      highlighted: isHighlighted,
+      accentColor: cat.primary,
+      dimmed,
+      xray: xrayMode,
+    }),
+    ...(tokens.mode === 'dark' && !dimmed
+      ? {
+          color: '#253956',
+          emissive: isHighlighted ? cat.primary : '#11223d',
+          emissiveIntensity: isHighlighted ? 0.22 : 0.34,
+        }
+      : {}),
+  };
 
   const bladeW = (w - 1.1) / BLADE_COLS;
   const bladeH = 0.78;
@@ -122,6 +131,14 @@ const StandbyFastletBody: React.FC<StandbyFastletBodyProps> = ({
           })}
         />
       </RoundedBox>
+
+      {/* Subtle standby rack header LED strip for crisp Dark-mode separation (P2-03) */}
+      {!dimmed && (
+        <mesh position={[0, h / 2 - 0.055, d / 2 + 0.012]} raycast={() => null}>
+          <boxGeometry args={[w * 0.72, 0.045, 0.024]} />
+          <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: isHighlighted })} />
+        </mesh>
+      )}
 
       {/* Center shelf divider */}
       <mesh position={[0, 0.02, 0]} raycast={() => null}>

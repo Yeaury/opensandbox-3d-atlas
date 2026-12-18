@@ -9,12 +9,16 @@ import {
   getSilkscreenTexture,
 } from '../../theme/materials';
 
-export type XfsDiskPlattersProps = BaseModelProps;
+export interface XfsDiskPlattersProps extends BaseModelProps {
+  /** Slide out a half-exposed front 3-platter chrome drive sled in L1 X-Ray view (P2-01) */
+  exposedSled?: boolean;
+}
 
 interface XfsDiskPlattersBodyProps {
   size: [number, number, number];
   dimmed: boolean;
   scenarioActive: boolean;
+  exposedSled: boolean;
   state: EntityModelState;
 }
 
@@ -25,13 +29,16 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
   size,
   dimmed,
   scenarioActive,
+  exposedSled,
   state,
 }) => {
   const { tokens, cat, isHighlighted, interaction, xrayMode } = state;
   const [w, h, d] = size;
 
   const spindleSpinRef = useRef<THREE.Group>(null);
+  const sledSpindleRef = useRef<THREE.Group>(null);
   const actuatorPivotRef = useRef<THREE.Group>(null);
+  const sledArmRef = useRef<THREE.Group>(null);
   const headTipMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const brushedTex = useMemo(() => getSilkscreenTexture(tokens.mode, 'brushed-metal'), [tokens.mode]);
@@ -42,16 +49,21 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
   useFrame(({ clock }, delta) => {
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, isDark } = animRef.current;
     const t = clock.getElapsedTime();
+    const dt = Math.min(delta, 0.05);
+    const speed = act ? 2.6 : hi ? 1.4 : 0.45;
     if (spindleSpinRef.current && !dm) {
-      const speed = act ? 2.6 : hi ? 1.4 : 0.45;
-      spindleSpinRef.current.rotation.y += Math.min(delta, 0.05) * speed;
+      spindleSpinRef.current.rotation.y += dt * speed;
     }
+    if (sledSpindleRef.current && !dm) {
+      sledSpindleRef.current.rotation.y += dt * speed;
+    }
+    const seekAmp = act ? 0.26 : hi ? 0.14 : 0.05;
+    const seekFreq = act ? 4.4 : 1.5;
     if (actuatorPivotRef.current && !dm) {
-      // Base angle aims actuator arm from (+1.44, +1.36) toward platter center (-0.28, -0.14)
-      const baseAngle = -2.35;
-      const seekAmp = act ? 0.26 : hi ? 0.14 : 0.05;
-      const seekFreq = act ? 4.4 : 1.5;
-      actuatorPivotRef.current.rotation.y = baseAngle + Math.sin(t * seekFreq) * seekAmp;
+      actuatorPivotRef.current.rotation.y = -2.35 + Math.sin(t * seekFreq) * seekAmp;
+    }
+    if (sledArmRef.current && !dm) {
+      sledArmRef.current.rotation.y = -2.25 + Math.sin(t * seekFreq) * seekAmp;
     }
     if (headTipMatRef.current) {
       const base = isDark ? 1.05 : 0.42;
@@ -241,14 +253,14 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
         </group>
       </group>
 
-      {/* Exposed Front Diagnostic Trace + Sill Terminal Bar extending to local [0, -0.26, 7.25] */}
+      {/* Exposed Front Diagnostic Trace + Sill Terminal Bar (and L1 half-exposed 3-platter drive caddy, P2-01) */}
       {!dimmed && (
-        <group raycast={() => null}>
-          <mesh position={[0, -0.35, 4.75]}>
-            <boxGeometry args={[0.24, 0.04, 5.1]} />
+        <group>
+          <mesh position={[0, -0.35, 4.75]} raycast={() => null}>
+            <boxGeometry args={[0.26, 0.04, 5.1]} />
             <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
           </mesh>
-          <mesh position={[0, -0.325, 4.75]}>
+          <mesh position={[0, -0.325, 4.75]} raycast={() => null}>
             <boxGeometry args={[0.1, 0.035, 5.05]} />
             <meshStandardMaterial
               {...accentEmissiveProps(tokens, cat.primary, {
@@ -257,15 +269,88 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
               })}
             />
           </mesh>
-          <RoundedBox args={[0.62, 0.14, 0.26]} radius={0.03} smoothness={2} position={[0, -0.27, 7.25]}>
-            <meshPhysicalMaterial
-              {...anodizedMetalProps(tokens, { variant: 'base', highlighted: isHighlighted, accentColor: cat.primary })}
-            />
-          </RoundedBox>
-          <mesh position={[0, -0.195, 7.25]}>
-            <boxGeometry args={[0.46, 0.035, 0.14]} />
-            <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
-          </mesh>
+
+          {exposedSled ? (
+            /* L1 Front Pull-Out XFS Hot-Swap Drive Caddy: 3 gleaming coaxial platters + moving amber actuator */
+            <group position={[0, -0.22, 8.28]} {...interaction}>
+              <RoundedBox args={[2.85, 0.16, 1.85]} radius={0.04} smoothness={2} castShadow receiveShadow>
+                <meshPhysicalMaterial
+                  {...anodizedMetalProps(tokens, {
+                    variant: 'dark',
+                    highlighted: isHighlighted,
+                    accentColor: cat.primary,
+                  })}
+                />
+                {isHighlighted && <Edges scale={1.004} threshold={20} color={cat.primary} />}
+              </RoundedBox>
+              {/* 3 coaxial chrome disk platters */}
+              <group position={[-0.26, 0.08, -0.02]}>
+                {[0.04, 0.145, 0.25].map((py, idx) => (
+                  <mesh key={idx} position={[0, py, 0]} castShadow>
+                    <cylinderGeometry args={[0.78, 0.78, 0.048, 36]} />
+                    <meshPhysicalMaterial
+                      {...anodizedMetalProps(tokens, {
+                        variant: 'brushed',
+                        map: brushedTex,
+                        highlighted: isHighlighted,
+                        accentColor: cat.primary,
+                        roughnessOffset: -0.14,
+                      })}
+                    />
+                  </mesh>
+                ))}
+                {/* Rotating spindle + luminous amber FICLONE track ring */}
+                <group ref={sledSpindleRef}>
+                  <mesh position={[0, 0.16, 0]}>
+                    <cylinderGeometry args={[0.21, 0.23, 0.34, 20]} />
+                    <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
+                  </mesh>
+                  <mesh position={[0, 0.285, 0]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+                    <torusGeometry args={[0.56, 0.018, 8, 32]} />
+                    <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: isHighlighted })} />
+                  </mesh>
+                  <mesh position={[0.56, 0.29, 0]} raycast={() => null}>
+                    <boxGeometry args={[0.16, 0.025, 0.055]} />
+                    <meshStandardMaterial {...accentEmissiveProps(tokens, cat.edge, { active: true })} />
+                  </mesh>
+                </group>
+              </group>
+              {/* Compact pivoting read/write actuator arm */}
+              <group position={[0.92, 0.18, 0.52]}>
+                <mesh>
+                  <cylinderGeometry args={[0.15, 0.17, 0.36, 14]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                </mesh>
+                <group ref={sledArmRef} rotation={[0, -2.25, 0]}>
+                  <mesh position={[0, 0.14, 0.45]} raycast={() => null}>
+                    <boxGeometry args={[0.13, 0.045, 0.92]} />
+                    <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                  </mesh>
+                  <mesh position={[0, 0.15, 0.96]} raycast={() => null}>
+                    <boxGeometry args={[0.14, 0.06, 0.16]} />
+                    <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
+                  </mesh>
+                </group>
+              </group>
+              {/* Front hot-swap drive latch handle */}
+              <mesh position={[0, -0.02, 1.0]} rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
+                <cylinderGeometry args={[0.032, 0.032, 1.15, 10]} />
+                <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+              </mesh>
+            </group>
+          ) : (
+            <group raycast={() => null}>
+              <RoundedBox args={[0.62, 0.14, 0.26]} radius={0.03} smoothness={2} position={[0, -0.27, 7.25]}>
+                <meshPhysicalMaterial
+                  {...anodizedMetalProps(tokens, { variant: 'base', highlighted: isHighlighted, accentColor: cat.primary })}
+                />
+              </RoundedBox>
+              <mesh position={[0, -0.195, 7.25]}>
+                <boxGeometry args={[0.46, 0.035, 0.14]} />
+                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
+              </mesh>
+            </group>
+          )}
         </group>
       )}
     </group>
@@ -275,7 +360,7 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
 /**
  * Multi-Platter Enterprise Disk Array (XFS Reflink Root / FICLONE COW).
  */
-export const XfsDiskPlatters: React.FC<XfsDiskPlattersProps> = (props) => {
+export const XfsDiskPlatters: React.FC<XfsDiskPlattersProps> = ({ exposedSled = false, ...props }) => {
   return (
     <ArchShell {...props} plinthHeight={0} showStatusLed={false}>
       {(state) => (
@@ -283,6 +368,7 @@ export const XfsDiskPlatters: React.FC<XfsDiskPlattersProps> = (props) => {
           size={props.size}
           dimmed={Boolean(props.dimmed)}
           scenarioActive={Boolean(props.scenarioActive)}
+          exposedSled={exposedSled}
           state={state}
         />
       )}

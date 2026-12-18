@@ -87,9 +87,10 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         title="/dev/kvm"
         subtitle="KVM · FMS / T2 / T2A"
         dimmed={dimHostDetails}
+        exposedSled={showL1Labels}
         labelVisible={showL1Labels}
         compactLabel
-        labelOffset={[0, -0.12, 7.3]}
+        labelOffset={[0, 0.16, 9.25]}
         scenarioActive={activeEntities.has('host-kvm')}
       />
 
@@ -101,9 +102,10 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         title="XFS Reflink Root"
         subtitle="FICLONE COW · Local Cache"
         dimmed={dimHostDetails}
+        exposedSled={showL1Labels}
         labelVisible={showL1Labels}
         compactLabel
-        labelOffset={[0, -0.12, 7.3]}
+        labelOffset={[0, 0.16, 9.35]}
         scenarioActive={activeEntities.has('host-xfs-reflink')}
       />
 

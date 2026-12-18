@@ -4,6 +4,7 @@ import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
 import { DataConduit } from '../primitives/DataConduit';
+import { ModelAssetSlot } from '../primitives/ModelAssetSlot';
 import {
   DimmRamRack,
   ExecdInitBay,
@@ -146,8 +147,8 @@ const L3MicroVMStage: React.FC = () => {
     };
   }, []);
 
-  const ublkFlowActive = activeFlows.has('l3-ublk-vmm') || activeFlows.has('l3-storage-vmm');
-  const xfsFlowActive = activeFlows.has('l3-xfs-vmm') || activeFlows.has('l3-storage-vmm');
+  const ublkFlowActive = activeFlows.has('l3-ublk-vmm');
+  const xfsFlowActive = activeFlows.has('l3-xfs-vmm');
   const dartXfsFlowActive = activeFlows.has('l3-dart-xfs') || activeEntities.has('dart-p2p');
   const vmmKernelFlowActive = activeFlows.has('l3-vmm-kernel');
   const kernelExecdFlowActive = activeFlows.has('l3-kernel-execd');
@@ -241,14 +242,16 @@ const L3MicroVMStage: React.FC = () => {
         showLabels={showLabels}
       />
 
-      <FirecrackerFlameCore
-        position={POS.firecrackerVmm}
-        size={POS.firecrackerVmmSize}
-        scenarioActive={activeEntities.has('firecracker-vmm')}
-        memoryFlowActive={memoryFlowActive}
-        tokens={tokens}
-        showLabels={showLabels}
-      />
+      <ModelAssetSlot assetKey="hero-firecracker-flame-core">
+        <FirecrackerFlameCore
+          position={POS.firecrackerVmm}
+          size={POS.firecrackerVmmSize}
+          scenarioActive={activeEntities.has('firecracker-vmm')}
+          memoryFlowActive={memoryFlowActive}
+          tokens={tokens}
+          showLabels={showLabels}
+        />
+      </ModelAssetSlot>
 
       <IndustrialBalloon
         anchor={POS.balloonAnchor}

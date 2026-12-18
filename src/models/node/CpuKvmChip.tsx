@@ -9,12 +9,16 @@ import {
   getSilkscreenTexture,
 } from '../../theme/materials';
 
-export type CpuKvmChipProps = BaseModelProps;
+export interface CpuKvmChipProps extends BaseModelProps {
+  /** Slide out a half-exposed front inspection CPU package in L1 X-Ray view (P2-01) */
+  exposedSled?: boolean;
+}
 
 interface CpuKvmChipBodyProps {
   size: [number, number, number];
   dimmed: boolean;
   scenarioActive: boolean;
+  exposedSled: boolean;
   state: EntityModelState;
 }
 
@@ -22,6 +26,7 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
   size,
   dimmed,
   scenarioActive,
+  exposedSled,
   state,
 }) => {
   const { tokens, cat, isHighlighted, interaction, xrayMode } = state;
@@ -253,14 +258,14 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
         />
       </mesh>
 
-      {/* Exposed Front Diagnostic Trace + Sill Terminal Bar extending to local [0, -0.26, 7.25] */}
+      {/* Exposed Front Diagnostic Trace + Sill Terminal Bar (and L1 half-exposed CPU hot-swap showcase tray, P2-01) */}
       {!dimmed && (
-        <group raycast={() => null}>
-          <mesh position={[0, -0.35, 4.75]}>
-            <boxGeometry args={[0.24, 0.04, 5.1]} />
+        <group>
+          <mesh position={[0, -0.35, 4.75]} raycast={() => null}>
+            <boxGeometry args={[0.26, 0.04, 5.1]} />
             <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
           </mesh>
-          <mesh position={[0, -0.325, 4.75]}>
+          <mesh position={[0, -0.325, 4.75]} raycast={() => null}>
             <boxGeometry args={[0.1, 0.035, 5.05]} />
             <meshStandardMaterial
               {...accentEmissiveProps(tokens, cat.primary, {
@@ -269,15 +274,72 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
               })}
             />
           </mesh>
-          <RoundedBox args={[0.62, 0.14, 0.26]} radius={0.03} smoothness={2} position={[0, -0.27, 7.25]}>
-            <meshPhysicalMaterial
-              {...anodizedMetalProps(tokens, { variant: 'base', highlighted: isHighlighted, accentColor: cat.primary })}
-            />
-          </RoundedBox>
-          <mesh position={[0, -0.195, 7.25]}>
-            <boxGeometry args={[0.46, 0.035, 0.14]} />
-            <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
-          </mesh>
+
+          {exposedSled ? (
+            /* L1 Front Pull-Out Inspection Tray: reveals gleaming IHS CPU die, gold LGA fingers & twin KVM rings! */
+            <group position={[0, -0.22, 8.22]} {...interaction}>
+              {/* Chamfered PCB inspection carrier sled */}
+              <RoundedBox args={[2.55, 0.16, 1.75]} radius={0.04} smoothness={2} castShadow receiveShadow>
+                <meshPhysicalMaterial
+                  {...anodizedMetalProps(tokens, {
+                    variant: 'pcb',
+                    map: pcbTex,
+                    highlighted: isHighlighted,
+                    accentColor: cat.primary,
+                  })}
+                />
+                {isHighlighted && <Edges scale={1.004} threshold={20} color={cat.primary} />}
+              </RoundedBox>
+              {/* Front & side gold LGA edge contact arrays */}
+              {[-0.95, -0.68, -0.41, -0.14, 0.14, 0.41, 0.68, 0.95].map((gx, i) => (
+                <mesh key={i} position={[gx, 0.085, 0.76]} raycast={() => null}>
+                  <boxGeometry args={[0.14, 0.032, 0.16]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'gold' })} />
+                </mesh>
+              ))}
+              {/* Raised brushed-aluminum IHS processor lid */}
+              <RoundedBox args={[1.62, 0.16, 1.18]} radius={0.045} smoothness={3} position={[0, 0.14, -0.04]} castShadow>
+                <meshPhysicalMaterial
+                  {...anodizedMetalProps(tokens, {
+                    variant: 'brushed',
+                    map: brushedTex,
+                    highlighted: isHighlighted,
+                    accentColor: cat.primary,
+                  })}
+                />
+              </RoundedBox>
+              {/* Twin concentric glowing emerald KVM rings on exposed IHS */}
+              <mesh position={[0, 0.23, -0.04]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+                <torusGeometry args={[0.42, 0.036, 10, 32]} />
+                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: isHighlighted })} />
+              </mesh>
+              <mesh position={[0, 0.232, -0.04]} rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
+                <torusGeometry args={[0.23, 0.03, 10, 26]} />
+                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.edge, { active: isHighlighted })} />
+              </mesh>
+              <mesh position={[0, 0.23, -0.04]} raycast={() => null}>
+                <cylinderGeometry args={[0.095, 0.105, 0.035, 6]} />
+                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
+              </mesh>
+              {/* Brushed front pull handle */}
+              <mesh position={[0, -0.02, 0.96]} rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
+                <cylinderGeometry args={[0.032, 0.032, 1.05, 10]} />
+                <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+              </mesh>
+            </group>
+          ) : (
+            <group raycast={() => null}>
+              <RoundedBox args={[0.62, 0.14, 0.26]} radius={0.03} smoothness={2} position={[0, -0.27, 7.25]}>
+                <meshPhysicalMaterial
+                  {...anodizedMetalProps(tokens, { variant: 'base', highlighted: isHighlighted, accentColor: cat.primary })}
+                />
+              </RoundedBox>
+              <mesh position={[0, -0.195, 7.25]}>
+                <boxGeometry args={[0.46, 0.035, 0.14]} />
+                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: true })} />
+              </mesh>
+            </group>
+          )}
         </group>
       )}
     </group>
@@ -287,7 +349,7 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
 /**
  * Hardware Virtualization CPU Processor Package (/dev/kvm).
  */
-export const CpuKvmChip: React.FC<CpuKvmChipProps> = (props) => {
+export const CpuKvmChip: React.FC<CpuKvmChipProps> = ({ exposedSled = false, ...props }) => {
   return (
     <ArchShell {...props} plinthHeight={0} showStatusLed={false}>
       {(state) => (
@@ -295,6 +357,7 @@ export const CpuKvmChip: React.FC<CpuKvmChipProps> = (props) => {
           size={props.size}
           dimmed={Boolean(props.dimmed)}
           scenarioActive={Boolean(props.scenarioActive)}
+          exposedSled={exposedSled}
           state={state}
         />
       )}

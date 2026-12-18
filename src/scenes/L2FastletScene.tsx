@@ -1,9 +1,12 @@
 import React from 'react';
 import { FASTLET_1_LOCAL, L2_FASTLET_LOCAL_BOXES } from '../schema/spatial';
+import { THEME_TOKENS } from '../theme/tokens';
+import { anodizedMetalProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
 import { GlassChassis } from '../primitives/GlassChassis';
 import { DataConduit } from '../primitives/DataConduit';
+import { ModelAssetSlot } from '../primitives/ModelAssetSlot';
 import {
   BladeRackV2,
   ExternalWatermarkGauge,
@@ -21,14 +24,21 @@ const CONDUIT_RECLAIMER_TO: [number, number, number] = [-0.25, 0.65, 0.9];
 const CONDUIT_RACK_EGRESS_FROM: [number, number, number] = [-0.25, -0.75, 1.35];
 const CONDUIT_RACK_EGRESS_TO: [number, number, number] = [-1.45, -0.95, 1.35];
 
-const CONDUIT_PROXY_RACK_FROM: [number, number, number] = [-1.45, -0.85, -1.45];
-const CONDUIT_PROXY_RACK_TO: [number, number, number] = [-0.25, -0.45, -1.25];
+const CONDUIT_PROXY_RACK_FROM: [number, number, number] = [-0.29, 1.15, -1.52];
+const CONDUIT_PROXY_RACK_TO: [number, number, number] = [-0.22, 0.72, -1.25];
 
-const CONDUIT_CORE_NET_FROM: [number, number, number] = [-1.45, 0.75, -1.45];
+const CONDUIT_CORE_NET_FROM: [number, number, number] = [-1.9, 0.72, -1.52];
 const CONDUIT_CORE_NET_TO: [number, number, number] = [-0.1, -1.45, -1.2];
 const CONDUIT_CORE_NET_WP: Array<[number, number, number]> = [
-  [-0.85, 0.75, -1.45],
-  [-0.85, -1.45, -1.2],
+  [-1.12, 0.25, -1.52],
+  [-1.12, -1.45, -1.2],
+];
+
+const PROXY_STANCHION_OFFSETS: Array<[number, number]> = [
+  [-1.62, -2.32],
+  [-0.5, -2.32],
+  [-1.62, -0.72],
+  [-0.5, -0.72],
 ];
 
 /* ============================================================================
@@ -37,7 +47,9 @@ const CONDUIT_CORE_NET_WP: Array<[number, number, number]> = [
  * ========================================================================== */
 export const L2FastletScene: React.FC = () => {
   const level = useAppStore((s) => s.level);
+  const theme = useAppStore((s) => s.theme);
   const selectEntity = useAppStore((s) => s.selectEntity);
+  const tokens = THEME_TOKENS[theme];
 
   const {
     activeEntities,
@@ -115,6 +127,14 @@ export const L2FastletScene: React.FC = () => {
           showL2Labels={showL2Labels}
         />
 
+        {/* Grounded brushed rack stanchions supporting elevated upper-gallery Fastlet Proxy (P2-02) */}
+        {PROXY_STANCHION_OFFSETS.map(([sx, sz], idx) => (
+          <mesh key={idx} position={[sx, -0.68, sz]} raycast={() => null}>
+            <cylinderGeometry args={[0.036, 0.042, 2.7, 10]} />
+            <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+          </mesh>
+        ))}
+
         <FastletProxySwitch
           id="fastlet-proxy"
           position={L2_FASTLET_LOCAL_BOXES['fastlet-proxy'].pos}
@@ -123,24 +143,27 @@ export const L2FastletScene: React.FC = () => {
           title="Fastlet Proxy"
           subtitle="f1. 签名路由入口 · Ed25519"
           badgeText="f1."
-          labelOffset={[-0.28, 0.96, -0.68]}
+          labelOffset={[0.05, 0.92, 0.15]}
           labelVisible={showL2Labels}
           scenarioActive={activeEntities.has('fastlet-proxy')}
           flowActive={activeFlows.has('ingress-to-fastlet') || activeEntities.has('fastlet-proxy')}
         />
 
-        <FirewallVaultUnit
-          id="shared-egress"
-          position={L2_FASTLET_LOCAL_BOXES['shared-egress'].pos}
-          size={L2_FASTLET_LOCAL_BOXES['shared-egress'].size}
-          category="security"
-          title="Shared Egress & Vault"
-          subtitle="DNS · nftables · Credential Vault"
-          badgeText={egressBadge}
-          labelVisible={showL2Labels}
-          scenarioActive={activeEntities.has('shared-egress') || egressVerdict !== 'none'}
-          egressVerdict={egressVerdict}
-        />
+        <ModelAssetSlot assetKey="hero-firewall-vault-unit">
+          <FirewallVaultUnit
+            id="shared-egress"
+            position={L2_FASTLET_LOCAL_BOXES['shared-egress'].pos}
+            size={L2_FASTLET_LOCAL_BOXES['shared-egress'].size}
+            category="security"
+            title="Shared Egress & Vault"
+            subtitle="DNS · nftables · Credential Vault"
+            badgeText={egressBadge}
+            labelOffset={[-0.78, -0.18, 1.38]}
+            labelVisible={showL2Labels}
+            scenarioActive={activeEntities.has('shared-egress') || egressVerdict !== 'none'}
+            egressVerdict={egressVerdict}
+          />
+        </ModelAssetSlot>
 
         {/* ===================== RIGHT NET BACKPLANE & FCVM BLADE ARRAY ===================== */}
         <NetSlotBackplane

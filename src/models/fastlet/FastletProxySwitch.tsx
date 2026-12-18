@@ -84,11 +84,12 @@ const ProxySwitchInner: React.FC<ProxySwitchInnerProps> = ({
   flowRef,
 }) => {
   const [w, h, d] = size;
-  const plinthH = 0.18;
-  const bodyW = w - 0.18; // 1.82
-  const bodyH = 0.88; // crisp 2U optical switch chassis height
-  const bodyD = d - 0.24; // 2.06
+  const plinthH = 0.16;
+  const bodyW = w - 0.16;
+  const bodyH = Math.min(0.84, h - plinthH - 0.16);
+  const bodyD = d - 0.22;
   const bodyY = -h / 2 + plinthH + bodyH / 2;
+  const faceScale = Math.min(1, (bodyW - 0.1) / 1.6);
 
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -208,7 +209,7 @@ const ProxySwitchInner: React.FC<ProxySwitchInnerProps> = ({
       })}
 
       {/* ===================== FRONT RECESSED FACEPLATE + 6 SFP FIBER CAGES ===================== */}
-      <group position={[0, bodyY - 0.02, bodyD / 2 + 0.012]} {...interaction}>
+      <group position={[0, bodyY - 0.02, bodyD / 2 + 0.012]} scale={[faceScale, 1, 1]} {...interaction}>
         {/* Dark anodized recessed faceplate tray */}
         <mesh>
           <boxGeometry args={[1.6, 0.56, 0.035]} />

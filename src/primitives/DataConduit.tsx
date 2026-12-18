@@ -158,11 +158,11 @@ export const DataConduit: React.FC<DataConduitProps> = ({
     <group>
       <mesh geometry={tubeGeo}>
         <meshStandardMaterial
-          color={active ? cat.primary : tokens.scene.wireBase}
+          color={active ? cat.primary : theme === 'light' ? '#52647d' : tokens.scene.wireBase}
           emissive={cat.primary}
-          emissiveIntensity={active ? (theme === 'dark' ? 1.3 : 0.5) : 0.06}
+          emissiveIntensity={active ? (theme === 'dark' ? 1.3 : 0.55) : theme === 'light' ? 0.14 : 0.06}
           transparent
-          opacity={dimmed ? 0.08 : active ? 0.94 : theme === 'dark' ? 0.34 : 0.42}
+          opacity={dimmed ? 0.08 : active ? 0.94 : theme === 'dark' ? 0.36 : 0.66}
           roughness={0.28}
         />
       </mesh>
@@ -174,11 +174,11 @@ export const DataConduit: React.FC<DataConduitProps> = ({
             pulseRefs.current[idx] = el;
           }}
         >
-          <sphereGeometry args={[active ? radius * 3.0 : radius * 1.9, 10, 10]} />
+          <sphereGeometry args={[active ? radius * 3.0 : radius * 2.05, 10, 10]} />
           <meshStandardMaterial
             color={cat.primary}
             emissive={cat.primary}
-            emissiveIntensity={active ? (theme === 'dark' ? 2.4 : 0.9) : 0.75}
+            emissiveIntensity={active ? (theme === 'dark' ? 2.4 : 0.95) : theme === 'light' ? 0.65 : 0.8}
             roughness={0.15}
           />
         </mesh>
