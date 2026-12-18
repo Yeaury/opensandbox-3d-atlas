@@ -58,6 +58,7 @@ export const App: React.FC = () => {
       else if (e.key === '3') store.setLevel('L2');
       else if (e.key === '4') store.setLevel('L3');
       else if (e.key === 't' || e.key === 'T') store.toggleTheme();
+      else if (e.key === 'l' || e.key === 'L') store.setShowLabels(!store.showLabels);
       else if (e.key === 'r' || e.key === 'R') store.resetCamera();
       else if (e.key === 'h' || e.key === 'H') store.toggleZenMode();
       else if (e.key === 'f' || e.key === 'F') {
@@ -90,7 +91,7 @@ export const App: React.FC = () => {
           position: CAMERA_PRESETS.L0.position,
           fov: 28,
           near: 0.1,
-          far: 320,
+          far: 420,
         }}
         onPointerMissed={() => {
           const store = useAppStore.getState();

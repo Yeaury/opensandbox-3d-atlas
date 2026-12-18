@@ -145,21 +145,40 @@ export function getEntityFocusCamera(
   };
 }
 
-/** CAD-style engineering orthographic-feel presets (Top / Front / Side) for current level */
+/** CAD-style engineering presets (Top / Front / Side) computed for FOV=28° so 100% of each level fits cleanly */
 export function getEngineeringViewCamera(
   view: 'top' | 'front' | 'side',
   level: ZoomLevel,
 ): { position: [number, number, number]; target: [number, number, number] } {
-  const base = CAMERA_PRESETS[level];
-  const [tx, ty, tz] = base.target;
-  const dist = level === 'L0' ? 46 : level === 'L1' ? 23 : level === 'L2' ? 14.5 : 22;
+  if (level === 'L0') {
+    // Full L0 cluster spans X:[-15, +15] (30u), Z:[-17.1, +10.8] (27.9u), center Z = -3.15
+    const cx = 0;
+    const cy = 2.2;
+    const cz = -3.15;
+    if (view === 'top') return { target: [cx, cy, cz], position: [cx, cy + 74, cz + 0.05] };
+    if (view === 'front') return { target: [cx, cy + 0.8, cz], position: [cx, cy + 10, cz + 56] };
+    return { target: [cx, cy + 0.8, cz], position: [cx + 62, cy + 11, cz] };
+  }
 
-  if (view === 'top') {
-    return { target: [tx, ty, tz], position: [tx, ty + dist, tz + 0.01] };
+  if (level === 'L1') {
+    // Worker Node A spans 13.6 x 6.8 x 10.6 centered at NODE_A_ORIGIN
+    const [cx, , cz] = NODE_A_ORIGIN;
+    const cy = 2.6;
+    if (view === 'top') return { target: [cx, 2.0, cz], position: [cx, 35.5, cz + 0.05] };
+    if (view === 'front') return { target: [cx, cy, cz], position: [cx, cy + 4.2, cz + 29] };
+    return { target: [cx, cy, cz], position: [cx + 28, cy + 4.2, cz] };
   }
-  if (view === 'front') {
-    return { target: [tx, ty, tz], position: [tx, ty + dist * 0.14, tz + dist] };
+
+  if (level === 'L2') {
+    // Fastlet Pod #1 spans 7.6 x 4.2 x 5.8 centered at FASTLET_1_WORLD
+    const [cx, cy, cz] = FASTLET_1_WORLD;
+    if (view === 'top') return { target: [cx, cy, cz], position: [cx, cy + 20.5, cz + 0.04] };
+    if (view === 'front') return { target: [cx, cy, cz], position: [cx, cy + 2.2, cz + 17.5] };
+    return { target: [cx, cy, cz], position: [cx + 17.5, cy + 2.2, cz] };
   }
-  // side
-  return { target: [tx, ty, tz], position: [tx + dist, ty + dist * 0.16, tz] };
+
+  // L3 MicroVM Exploded Stage spans 11.6 x 10.2 x 7.2 centered around [0, 0.7, 0]
+  if (view === 'top') return { target: [0, 0.5, 0], position: [0, 28.5, 0.04] };
+  if (view === 'front') return { target: [0, 0.7, 0], position: [0, 2.5, 28] };
+  return { target: [0, 0.7, 0], position: [28, 2.5, 0] };
 }

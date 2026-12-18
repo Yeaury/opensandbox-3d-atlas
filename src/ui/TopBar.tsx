@@ -242,9 +242,10 @@ export const TopBar: React.FC = () => {
           type="button"
           className={`hud-pill ${showLabels ? 'active' : ''}`}
           onClick={() => setShowLabels(!showLabels)}
-          title="显示/隐藏 3D 空间标签"
+          title="显示/隐藏全部 3D 空间标签 (L)"
         >
           {showLabels ? <Eye size={13} /> : <EyeOff size={13} />}
+          <span>{showLabels ? '标签开' : '标签关'}</span>
         </button>
 
         <button
@@ -355,6 +356,10 @@ export const ViewportControls: React.FC = () => {
           <span style={{ opacity: 0.35 }}>·</span>
           <span>
             <b style={{ color: 'var(--text-primary)' }}>WASD/QE</b> 飞行
+          </span>
+          <span style={{ opacity: 0.35 }}>·</span>
+          <span>
+            <b style={{ color: 'var(--text-primary)' }}>L</b> 显隐标签
           </span>
           <span style={{ opacity: 0.35 }}>·</span>
           <span>

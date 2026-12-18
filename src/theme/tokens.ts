@@ -75,8 +75,8 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
     scene: {
       background: '#060a13',
       fogColor: '#060a13',
-      fogNear: 52,
-      fogFar: 130,
+      fogNear: 95,
+      fogFar: 230,
       gridCell: '#13223a',
       gridSection: '#1f3b64',
       floorPlane: '#080e1a',
@@ -204,8 +204,8 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
     scene: {
       background: '#eef2f7',
       fogColor: '#eef2f7',
-      fogNear: 58,
-      fogFar: 145,
+      fogNear: 105,
+      fogFar: 250,
       gridCell: '#d4dde9',
       gridSection: '#aebdce',
       floorPlane: '#e5ebf3',

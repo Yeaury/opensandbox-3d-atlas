@@ -111,6 +111,9 @@ export const SpatialTag: React.FC<SpatialTagProps> = ({
 /** Mount ONCE outside <Canvas> in normal React-DOM tree */
 export const SpatialTagLayer: React.FC = () => {
   const tags = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const showLabels = useAppStore((s) => s.showLabels);
+
+  if (!showLabels) return null;
 
   return (
     <div

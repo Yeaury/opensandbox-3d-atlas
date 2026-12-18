@@ -390,7 +390,7 @@ export const CameraRig: React.FC = () => {
       zoomSpeed={1.05}
       rotateSpeed={0.82}
       minDistance={1.8}
-      maxDistance={115}
+      maxDistance={165}
       maxPolarAngle={Math.PI * 0.82}
       mouseButtons={{
         LEFT: handToolActive ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
