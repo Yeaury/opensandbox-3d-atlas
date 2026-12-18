@@ -53,6 +53,30 @@ export interface ThemeTokens {
     reclaiming: string;
     dirty: string;
   };
+  materials: {
+    /** Neutral anodized graphite (Dark) or matte ceramic aluminum (Light) */
+    anodizedBase: string;
+    /** Recessed dark housing, louver backs, server bays */
+    anodizedDark: string;
+    /** Satin brushed aluminum collars, gears, helm spokes, rack ears, vault wheel */
+    brushedMetal: string;
+    /** Warm brass/gold PCB fingers, KVM pins, FICLONE contacts */
+    goldContact: string;
+    /** Frosted architectural glass tint & opacity */
+    glassTint: string;
+    glassOpacity: number;
+    /** Neutral chamfer rim wire color */
+    chamferEdge: string;
+    /** Motherboard / DIMM PCB surface & trace ink */
+    pcbSurface: string;
+    pcbTrace: string;
+    /** Default anodized PBR parameters */
+    metalness: number;
+    roughness: number;
+    /** High-contrast ink & subtle ink for procedural CanvasTexture silkscreens */
+    inkPrimary: string;
+    inkMuted: string;
+  };
   hud: {
     bgPanel: string;
     bgElevated: string;
@@ -184,6 +208,21 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
       reclaiming: '#a855f7',
       dirty: '#fb923c',
     },
+    materials: {
+      anodizedBase: '#162134',
+      anodizedDark: '#0c1322',
+      brushedMetal: '#556987',
+      goldContact: '#eab308',
+      glassTint: '#0d192c',
+      glassOpacity: 0.22,
+      chamferEdge: '#36527a',
+      pcbSurface: '#10262b',
+      pcbTrace: '#1f646b',
+      metalness: 0.62,
+      roughness: 0.34,
+      inkPrimary: '#e2e8f0',
+      inkMuted: '#64748b',
+    },
     hud: {
       bgPanel: 'rgba(9, 15, 27, 0.86)',
       bgElevated: 'rgba(17, 27, 46, 0.92)',
@@ -312,6 +351,21 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
       paused: '#64748b',
       reclaiming: '#7c3aed',
       dirty: '#ea580c',
+    },
+    materials: {
+      anodizedBase: '#e8eef5',
+      anodizedDark: '#cbd5e1',
+      brushedMetal: '#8b9cb3',
+      goldContact: '#ca8a04',
+      glassTint: '#f8fafc',
+      glassOpacity: 0.36,
+      chamferEdge: '#64748b',
+      pcbSurface: '#d5e3de',
+      pcbTrace: '#0f766e',
+      metalness: 0.18,
+      roughness: 0.42,
+      inkPrimary: '#0f172a',
+      inkMuted: '#475569',
     },
     hud: {
       bgPanel: 'rgba(255, 255, 255, 0.88)',

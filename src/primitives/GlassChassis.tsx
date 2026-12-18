@@ -1,8 +1,9 @@
 import React from 'react';
-import { Edges } from '@react-three/drei';
+import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from './SpatialTag';
 import type { EntityCategory } from '../schema/types';
 import { THEME_TOKENS } from '../theme/tokens';
+import { anodizedMetalProps, frostedGlassProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 
 export interface GlassChassisProps {
@@ -50,14 +51,14 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       : mode === 'cutaway'
         ? theme === 'dark'
           ? highlighted
-            ? 0.12
-            : 0.06
+            ? 0.1
+            : 0.05
           : highlighted
-            ? 0.16
-            : 0.09
+            ? 0.15
+            : 0.08
         : highlighted
-          ? tokens.scene.chassisOpacity + 0.1
-          : tokens.scene.chassisOpacity;
+          ? tokens.materials.glassOpacity + 0.08
+          : tokens.materials.glassOpacity;
 
   const edgeColor =
     mode === 'ghost'
@@ -65,27 +66,47 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       : isSelected
         ? cat.primary
         : mode === 'cutaway'
-          ? cat.edge
+          ? tokens.materials.chamferEdge
           : tokens.scene.chassisEdge;
 
   const tagPos: [number, number, number] = labelOffset ?? [0, h / 2 + 0.28, -d / 2 + 0.35];
 
   return (
     <group position={position}>
-      {/* Floor plinth plate for crisp visual grounding */}
-      <mesh position={[0, -h / 2 + 0.05, 0]} receiveShadow>
-        <boxGeometry args={[w, 0.1, d]} />
-        <meshStandardMaterial
-          color={tokens.scene.deckFill}
-          roughness={0.6}
-          metalness={theme === 'dark' ? 0.35 : 0.08}
-          transparent={mode === 'ghost'}
-          opacity={mode === 'ghost' ? 0.22 : 0.92}
+      {/* Chamfered anodized floor plinth plate */}
+      <RoundedBox
+        args={[w, 0.12, d]}
+        radius={0.04}
+        smoothness={3}
+        position={[0, -h / 2 + 0.06, 0]}
+        receiveShadow
+      >
+        <meshPhysicalMaterial
+          {...anodizedMetalProps(tokens, {
+            variant: 'dark',
+            highlighted: isSelected,
+            accentColor: cat.primary,
+            dimmed: mode === 'ghost',
+          })}
         />
-        <Edges color={edgeColor} threshold={15} />
-      </mesh>
+        <Edges color={edgeColor} threshold={20} />
+      </RoundedBox>
 
-      {/* Outer translucent glass enclosure; non-raycastable in cutaway mode so interior clicks pass through */}
+      {/* Top status rail & subtle corner brackets (industrial blade rack enclosure silhouette) */}
+      {mode !== 'ghost' && (
+        <>
+          <mesh position={[0, h / 2 - 0.03, -d / 2 + 0.06]} raycast={() => null}>
+            <boxGeometry args={[w - 0.14, 0.05, 0.08]} />
+            <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+          </mesh>
+          <mesh position={[0, h / 2 - 0.03, d / 2 - 0.06]} raycast={() => null}>
+            <boxGeometry args={[w - 0.14, 0.05, 0.08]} />
+            <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+          </mesh>
+        </>
+      )}
+
+      {/* Outer frosted glass enclosure; non-raycastable in cutaway mode so interior clicks pass through */}
       <mesh
         raycast={mode === 'solid' ? undefined : () => null}
         onClick={
@@ -100,29 +121,35 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       >
         <boxGeometry args={[w, h, d]} />
         <meshPhysicalMaterial
-          color={highlighted ? cat.primary : mode === 'cutaway' ? cat.surface : tokens.scene.chassisFill}
-          emissive={highlighted ? cat.emissive : '#000000'}
-          emissiveIntensity={highlighted ? 0.25 : 0}
-          roughness={0.22}
-          metalness={0.1}
-          transparent
-          opacity={shellOpacity}
-          depthWrite={false}
+          {...frostedGlassProps(tokens, {
+            highlighted: isSelected,
+            accentColor: cat.primary,
+            opacity: shellOpacity,
+            dimmed: mode === 'ghost',
+          })}
         />
         <Edges scale={1.001} threshold={15} color={edgeColor} />
       </mesh>
 
-      {/* Corner structural pillars when cutaway is active */}
-      {mode === 'cutaway' &&
+      {/* Brushed aluminum structural corner pillars */}
+      {mode !== 'ghost' &&
         [
-          [-w / 2 + 0.06, -d / 2 + 0.06],
-          [w / 2 - 0.06, -d / 2 + 0.06],
-          [-w / 2 + 0.06, d / 2 - 0.06],
-          [w / 2 - 0.06, d / 2 - 0.06],
+          [-w / 2 + 0.055, -d / 2 + 0.055],
+          [w / 2 - 0.055, -d / 2 + 0.055],
+          [-w / 2 + 0.055, d / 2 - 0.055],
+          [w / 2 - 0.055, d / 2 - 0.055],
         ].map(([px, pz], i) => (
-          <mesh key={i} position={[px, 0, pz]}>
-            <boxGeometry args={[0.07, h, 0.07]} />
-            <meshStandardMaterial color={cat.edge} roughness={0.4} metalness={0.4} transparent opacity={0.55} />
+          <mesh key={i} position={[px, 0, pz]} raycast={() => null}>
+            <boxGeometry args={[0.075, h, 0.075]} />
+            <meshPhysicalMaterial
+              {...anodizedMetalProps(tokens, {
+                variant: 'brushed',
+                highlighted: isSelected,
+                accentColor: cat.primary,
+              })}
+              transparent
+              opacity={mode === 'cutaway' ? 0.65 : 0.9}
+            />
           </mesh>
         ))}
 

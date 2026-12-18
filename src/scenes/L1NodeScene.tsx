@@ -1,20 +1,53 @@
 import React from 'react';
-import { Edges } from '@react-three/drei';
+import { Edges, RoundedBox } from '@react-three/drei';
 import { L1_NODE_LOCAL_BOXES } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
+import { anodizedMetalProps, frostedGlassProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
-import { ArchBlock } from '../primitives/ArchBlock';
 import { DataConduit } from '../primitives/DataConduit';
+import {
+  ContainerShipBox,
+  CpuKvmChip,
+  DartAntennaPod,
+  JanitorBin,
+  NodeAgentProbe,
+  OverlaybdEngineUnit,
+  RuntimeAgentUnit,
+  StandbyFastletPod,
+  UblkRingBridge,
+  XfsDiskPlatters,
+} from '../models/node';
 
-const L1_CONDUIT_UBLK_TO_UBLKD_FROM = L1_NODE_LOCAL_BOXES['host-ublk-devices'].pos;
-const L1_CONDUIT_UBLK_TO_UBLKD_TO = L1_NODE_LOCAL_BOXES['overlaybd-ublkd'].pos;
-const L1_CONDUIT_UBLKD_TO_XFS_FROM = L1_NODE_LOCAL_BOXES['overlaybd-ublkd'].pos;
-const L1_CONDUIT_UBLKD_TO_XFS_TO = L1_NODE_LOCAL_BOXES['host-xfs-reflink'].pos;
-const L1_CONDUIT_DART_TO_XFS_FROM = L1_NODE_LOCAL_BOXES['dart-p2p'].pos;
-const L1_CONDUIT_DART_TO_XFS_TO = L1_NODE_LOCAL_BOXES['host-xfs-reflink'].pos;
-const L1_CONDUIT_AGENT_TO_FASTLET_FROM = L1_NODE_LOCAL_BOXES['runtime-agent'].pos;
-const L1_CONDUIT_AGENT_TO_FASTLET_TO = L1_NODE_LOCAL_BOXES['fastlet-pod-1'].pos;
+/* Orthogonal intra-node conduit anchors (zero overlaybd <-> dart link!) */
+const P_UBLK_BUS: [number, number, number] = [4.6, 0.92, -0.3];
+const P_UBLKD_REAR: [number, number, number] = [-2.45, 1.85, 2.02];
+const P_UBLKD_WAYPOINTS: Array<[number, number, number]> = [
+  [4.6, 0.92, 1.35],
+  [-2.45, 0.92, 1.35],
+  [-2.45, 1.85, 1.35],
+];
+
+const P_UBLKD_TO_XFS_FROM: [number, number, number] = [-2.45, 1.68, 2.02];
+const P_UBLKD_TO_XFS_TO: [number, number, number] = [-0.5, 0.92, 0.0];
+const P_UBLKD_TO_XFS_WP: Array<[number, number, number]> = [
+  [-2.45, 1.12, 1.15],
+  [-0.5, 1.12, 1.15],
+];
+
+const P_DART_TO_XFS_FROM: [number, number, number] = [0.05, 1.78, 2.02];
+const P_DART_TO_XFS_TO: [number, number, number] = [0.45, 0.92, 0.0];
+const P_DART_TO_XFS_WP: Array<[number, number, number]> = [
+  [0.05, 1.25, 1.15],
+  [0.45, 1.25, 1.15],
+];
+
+const P_AGENT_TO_FASTLET_FROM: [number, number, number] = [-4.95, 2.2, 2.02];
+const P_AGENT_TO_FASTLET_TO: [number, number, number] = [-4.95, 2.4, 1.48];
+
+const P_NODEAGENT_TOP: [number, number, number] = [2.55, 2.55, 2.45];
+const P_CONTAINER_SIDE: [number, number, number] = [4.1, 2.45, 1.62];
+const P_FASTLET_SIDE: [number, number, number] = [1.58, 2.55, 1.48];
 
 const MEZZANINE_PILLARS: Array<[number, number, number]> = [
   [-6.05, 0.96, 1.9],
@@ -29,10 +62,10 @@ interface L1NodeSceneProps {
 
 /**
  * Mounted inside Node A's local coordinate frame (NODE_A_ORIGIN).
- * Review #01 fixes applied:
- * - V-04: Bottom hardware slab labels anchored to exposed outer/rear edges (never floating on upper Pods).
- * - V-06: Front 5 DaemonSet blocks seated flush on a Glass Mezzanine tray supported by 4 structural columns.
- * - O-01: Promoted osb-nodeagent (OSEP-0019) to a first-class L1 host DaemonSet block.
+ * v2 Bespoke Industrial Hardware Layer:
+ * - CPU KVM silicon package, XFS multi-platter disk array, NVMe/io_uring dual-ring bridge
+ * - Supported Frosted-Glass DaemonSet Mezzanine Tray (y = 1.45) hosting 5 bespoke node agents
+ * - Contrasting Corrugated ISO Shipping Container Pod vs Open Blade-Rack Fastlet Pods
  */
 export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
   const level = useAppStore((s) => s.level);
@@ -45,8 +78,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
 
   return (
     <group>
-      {/* ===================== HOST KERNEL & STORAGE SUBSTRATE (exposed sill terminals, V-04 fix) ===================== */}
-      <ArchBlock
+      {/* ===================== HOST KERNEL & STORAGE SUBSTRATE ===================== */}
+      <CpuKvmChip
         id="host-kvm"
         position={L1_NODE_LOCAL_BOXES['host-kvm'].pos}
         size={L1_NODE_LOCAL_BOXES['host-kvm'].size}
@@ -58,31 +91,9 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         compactLabel
         labelOffset={[0, -0.12, 7.3]}
         scenarioActive={activeEntities.has('host-kvm')}
-      >
-        {!dimHostDetails && (
-          <group raycast={() => null}>
-            {/* Physical bus trace extending to exposed front chassis sill (z=+5.1 local to node) */}
-            <mesh position={[0, -0.34, 4.75]}>
-              <boxGeometry args={[0.16, 0.06, 5.1]} />
-              <meshStandardMaterial
-                color={tokens.categories.vm.primary}
-                emissive={tokens.categories.vm.emissive}
-                emissiveIntensity={0.65}
-              />
-            </mesh>
-            <mesh position={[0, -0.26, 7.25]}>
-              <boxGeometry args={[0.55, 0.14, 0.22]} />
-              <meshStandardMaterial
-                color={tokens.categories.vm.primary}
-                emissive={tokens.categories.vm.emissive}
-                emissiveIntensity={1.1}
-              />
-            </mesh>
-          </group>
-        )}
-      </ArchBlock>
+      />
 
-      <ArchBlock
+      <XfsDiskPlatters
         id="host-xfs-reflink"
         position={L1_NODE_LOCAL_BOXES['host-xfs-reflink'].pos}
         size={L1_NODE_LOCAL_BOXES['host-xfs-reflink'].size}
@@ -94,42 +105,9 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         compactLabel
         labelOffset={[0, -0.12, 7.3]}
         scenarioActive={activeEntities.has('host-xfs-reflink')}
-      >
-        {!dimHostDetails && (
-          <group raycast={() => null}>
-            {[-1.5, -0.75, 0, 0.75, 1.5].map((x, idx) => (
-              <mesh key={idx} position={[x, 0.43, 0]}>
-                <boxGeometry args={[0.45, 0.06, 3.6]} />
-                <meshStandardMaterial
-                  color={tokens.categories.storage.primary}
-                  emissive={tokens.categories.storage.emissive}
-                  emissiveIntensity={0.35}
-                  roughness={0.3}
-                />
-              </mesh>
-            ))}
-            {/* Physical bus trace extending to exposed front chassis sill (z=+5.1 local to node) */}
-            <mesh position={[0, -0.34, 4.75]}>
-              <boxGeometry args={[0.16, 0.06, 5.1]} />
-              <meshStandardMaterial
-                color={tokens.categories.storage.primary}
-                emissive={tokens.categories.storage.emissive}
-                emissiveIntensity={0.65}
-              />
-            </mesh>
-            <mesh position={[0, -0.26, 7.25]}>
-              <boxGeometry args={[0.55, 0.14, 0.22]} />
-              <meshStandardMaterial
-                color={tokens.categories.storage.primary}
-                emissive={tokens.categories.storage.emissive}
-                emissiveIntensity={1.1}
-              />
-            </mesh>
-          </group>
-        )}
-      </ArchBlock>
+      />
 
-      <ArchBlock
+      <UblkRingBridge
         id="host-ublk-devices"
         position={L1_NODE_LOCAL_BOXES['host-ublk-devices'].pos}
         size={L1_NODE_LOCAL_BOXES['host-ublk-devices'].size}
@@ -141,71 +119,63 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         compactLabel
         labelOffset={[2.1, -0.12, 1.4]}
         scenarioActive={activeEntities.has('host-ublk-devices')}
+      />
+
+      {/* Chamfered Host Network Base Plate */}
+      <RoundedBox
+        args={L1_NODE_LOCAL_BOXES['host-net-stack'].size}
+        radius={0.05}
+        smoothness={2}
+        position={L1_NODE_LOCAL_BOXES['host-net-stack'].pos}
+        receiveShadow
       >
-        {!dimHostDetails && (
-          <group raycast={() => null}>
-            {/* Physical bus trace extending to exposed east chassis sill (x=+6.7, z=-0.8 local to node) */}
-            <mesh position={[1.95, -0.34, 1.4]}>
-              <boxGeometry args={[0.55, 0.06, 0.16]} />
-              <meshStandardMaterial
-                color={tokens.categories.storage.primary}
-                emissive={tokens.categories.storage.emissive}
-                emissiveIntensity={0.65}
-              />
-            </mesh>
-            <mesh position={[2.1, -0.26, 1.4]}>
-              <boxGeometry args={[0.22, 0.14, 0.55]} />
-              <meshStandardMaterial
-                color={tokens.categories.storage.primary}
-                emissive={tokens.categories.storage.emissive}
-                emissiveIntensity={1.1}
-              />
-            </mesh>
-          </group>
-        )}
-      </ArchBlock>
-
-      {/* Host Network Base Plate */}
-      <mesh position={L1_NODE_LOCAL_BOXES['host-net-stack'].pos} receiveShadow>
-        <boxGeometry args={L1_NODE_LOCAL_BOXES['host-net-stack'].size} />
-        <meshStandardMaterial
-          color={tokens.categories.network.surface}
-          transparent
-          opacity={dimHostDetails ? 0.14 : 0.62}
-          roughness={0.5}
+        <meshPhysicalMaterial
+          {...anodizedMetalProps(tokens, {
+            variant: 'dark',
+            dimmed: dimHostDetails,
+          })}
         />
-        <Edges color={dimHostDetails ? tokens.scene.wireBase : tokens.categories.network.edge} />
-      </mesh>
+        <Edges
+          color={dimHostDetails ? tokens.scene.wireBase : tokens.categories.network.edge}
+          threshold={20}
+        />
+      </RoundedBox>
 
-      {/* V-06 fix: Supported Glass Mezzanine Tray for the 5 Node DaemonSets (zero floating!) */}
+      {/* V-06: Supported Frosted-Glass DaemonSet Mezzanine Tray (top surface = 1.45, zero floating!) */}
       <group>
-        <mesh position={[0, 1.38, 3.1]} receiveShadow>
-          <boxGeometry args={[12.6, 0.14, 2.7]} />
-          <meshStandardMaterial
-            color={tokens.scene.deckFill}
-            roughness={0.5}
-            metalness={theme === 'dark' ? 0.3 : 0.08}
-            transparent
-            opacity={dimHostDetails ? 0.12 : 0.85}
+        <RoundedBox
+          args={[12.6, 0.14, 2.7]}
+          radius={0.04}
+          smoothness={2}
+          position={[0, 1.38, 3.1]}
+          receiveShadow
+        >
+          <meshPhysicalMaterial
+            {...frostedGlassProps(tokens, {
+              opacity: theme === 'dark' ? 0.34 : 0.48,
+              dimmed: dimHostDetails,
+            })}
           />
-          <Edges color={dimHostDetails ? tokens.scene.wireBase : tokens.scene.deckEdge} />
-        </mesh>
+          <Edges
+            color={dimHostDetails ? tokens.scene.wireBase : tokens.materials.chamferEdge}
+            threshold={18}
+          />
+        </RoundedBox>
         {MEZZANINE_PILLARS.map((p, idx) => (
-          <mesh key={idx} position={p}>
-            <boxGeometry args={[0.16, 0.72, 0.16]} />
-            <meshStandardMaterial
-              color={tokens.scene.deckEdge}
-              roughness={0.4}
-              metalness={0.4}
-              transparent
-              opacity={dimHostDetails ? 0.12 : 0.85}
+          <mesh key={idx} position={p} raycast={() => null}>
+            <cylinderGeometry args={[0.08, 0.095, 0.72, 12]} />
+            <meshPhysicalMaterial
+              {...anodizedMetalProps(tokens, {
+                variant: 'brushed',
+                dimmed: dimHostDetails,
+              })}
             />
           </mesh>
         ))}
       </group>
 
-      {/* ===================== 5 NODE-LEVEL DAEMONSETS (seated flush at y = 1.45) ===================== */}
-      <ArchBlock
+      {/* ===================== 5 BESPOKE NODE-LEVEL DAEMONSETS (seated flush at y = 1.45) ===================== */}
+      <RuntimeAgentUnit
         id="runtime-agent"
         position={L1_NODE_LOCAL_BOXES['runtime-agent'].pos}
         size={L1_NODE_LOCAL_BOXES['runtime-agent'].size}
@@ -218,7 +188,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('runtime-agent')}
       />
 
-      <ArchBlock
+      <OverlaybdEngineUnit
         id="overlaybd-ublkd"
         position={L1_NODE_LOCAL_BOXES['overlaybd-ublkd'].pos}
         size={L1_NODE_LOCAL_BOXES['overlaybd-ublkd'].size}
@@ -231,7 +201,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('overlaybd-ublkd')}
       />
 
-      <ArchBlock
+      <DartAntennaPod
         id="dart-p2p"
         position={L1_NODE_LOCAL_BOXES['dart-p2p'].pos}
         size={L1_NODE_LOCAL_BOXES['dart-p2p'].size}
@@ -244,7 +214,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('dart-p2p')}
       />
 
-      <ArchBlock
+      <NodeAgentProbe
         id="osb-nodeagent"
         position={L1_NODE_LOCAL_BOXES['osb-nodeagent'].pos}
         size={L1_NODE_LOCAL_BOXES['osb-nodeagent'].size}
@@ -257,7 +227,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('osb-nodeagent')}
       />
 
-      <ArchBlock
+      <JanitorBin
         id="node-janitor"
         position={L1_NODE_LOCAL_BOXES['node-janitor'].pos}
         size={L1_NODE_LOCAL_BOXES['node-janitor'].size}
@@ -270,8 +240,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('node-janitor')}
       />
 
-      {/* ===================== SECONDARY WORKLOAD PODS ===================== */}
-      <ArchBlock
+      {/* ===================== SECONDARY WORKLOAD PODS (Blade Rack vs Corrugated ISO Container) ===================== */}
+      <StandbyFastletPod
         id="fastlet-pod-2"
         position={L1_NODE_LOCAL_BOXES['fastlet-pod-2'].pos}
         size={L1_NODE_LOCAL_BOXES['fastlet-pod-2'].size}
@@ -283,7 +253,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         compactLabel
       />
 
-      <ArchBlock
+      <ContainerShipBox
         id="container-sandbox-pod"
         position={L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos}
         size={L1_NODE_LOCAL_BOXES['container-sandbox-pod'].size}
@@ -296,45 +266,72 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('container-sandbox-pod')}
       />
 
-      {/* ===================== INTRA-NODE CONDUITS ===================== */}
+      {/* ===================== INTRA-NODE ORTHOGONAL CONDUITS ===================== */}
       <DataConduit
-        from={L1_CONDUIT_UBLK_TO_UBLKD_FROM}
-        to={L1_CONDUIT_UBLK_TO_UBLKD_TO}
+        from={P_UBLK_BUS}
+        to={P_UBLKD_REAR}
+        waypoints={P_UBLKD_WAYPOINTS}
+        mode="orthogonal"
         category="storage"
-        arcHeight={0.65}
         bidirectional
         active={activeFlows.has('ublk-to-ublkd')}
         dimmed={dimHostDetails}
-        radius={0.04}
+        radius={0.036}
       />
       <DataConduit
-        from={L1_CONDUIT_UBLKD_TO_XFS_FROM}
-        to={L1_CONDUIT_UBLKD_TO_XFS_TO}
+        from={P_UBLKD_TO_XFS_FROM}
+        to={P_UBLKD_TO_XFS_TO}
+        waypoints={P_UBLKD_TO_XFS_WP}
+        mode="orthogonal"
         category="storage"
-        arcHeight={0.65}
         bidirectional
         active={activeFlows.has('ublkd-to-xfs')}
         dimmed={dimHostDetails}
-        radius={0.04}
+        radius={0.034}
       />
       <DataConduit
-        from={L1_CONDUIT_DART_TO_XFS_FROM}
-        to={L1_CONDUIT_DART_TO_XFS_TO}
+        from={P_DART_TO_XFS_FROM}
+        to={P_DART_TO_XFS_TO}
+        waypoints={P_DART_TO_XFS_WP}
+        mode="orthogonal"
         category="network"
-        arcHeight={0.75}
         active={activeFlows.has('dart-p2p-link')}
         dimmed={dimHostDetails}
-        radius={0.04}
+        radius={0.036}
       />
       <DataConduit
-        from={L1_CONDUIT_AGENT_TO_FASTLET_FROM}
-        to={L1_CONDUIT_AGENT_TO_FASTLET_TO}
+        from={P_AGENT_TO_FASTLET_FROM}
+        to={P_AGENT_TO_FASTLET_TO}
+        mode="orthogonal"
         category="fastlet"
-        arcHeight={0.85}
+        arcHeight={0.35}
         bidirectional
         active={activeFlows.has('fastpath-to-fastlet')}
         dimmed={dimHostDetails}
-        radius={0.04}
+        radius={0.036}
+      />
+      {/* OSEP-0019: NodeAgent observes both Container CRI & Firecracker vm-console streams */}
+      <DataConduit
+        from={P_NODEAGENT_TOP}
+        to={P_CONTAINER_SIDE}
+        mode="orthogonal"
+        category="fastlet"
+        arcHeight={0.25}
+        active={activeEntities.has('osb-nodeagent') || activeEntities.has('container-sandbox-pod')}
+        dimmed={dimHostDetails || level === 'L0'}
+        pulseCount={2}
+        radius={0.024}
+      />
+      <DataConduit
+        from={P_NODEAGENT_TOP}
+        to={P_FASTLET_SIDE}
+        mode="orthogonal"
+        category="fastlet"
+        arcHeight={0.25}
+        active={activeEntities.has('osb-nodeagent')}
+        dimmed={dimHostDetails || level === 'L0'}
+        pulseCount={2}
+        radius={0.024}
       />
 
       {/* Primary Fastlet Pod #1 (L2 detailed scene mounted inside) */}

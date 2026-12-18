@@ -59,10 +59,24 @@ export const L1_NODE_LOCAL_BOXES: Record<string, BoxSpec> = {
   'container-sandbox-pod': { pos: [4.2, 2.75, 0.35], size: [4.0, 2.6, 2.5] },
 };
 
+/** L1 DART P2P microwave ring antenna tip (local to Node A / mirrored on Node B) for exact inter-node arc anchoring */
+export const L1_DART_ANTENNA_TIP_LOCAL: [number, number, number] = [0.05, 3.12, 3.1];
+export const NODE_A_DART_ANTENNA_WORLD: [number, number, number] = [
+  NODE_A_ORIGIN[0] + L1_DART_ANTENNA_TIP_LOCAL[0],
+  NODE_A_ORIGIN[1] + L1_DART_ANTENNA_TIP_LOCAL[1],
+  NODE_A_ORIGIN[2] + L1_DART_ANTENNA_TIP_LOCAL[2],
+];
+export const NODE_B_DART_ANTENNA_LOCAL: [number, number, number] = [-0.05, 3.12, 3.1];
+export const NODE_B_DART_ANTENNA_WORLD: [number, number, number] = [
+  NODE_B_ORIGIN[0] + NODE_B_DART_ANTENNA_LOCAL[0],
+  NODE_B_ORIGIN[1] + NODE_B_DART_ANTENNA_LOCAL[1],
+  NODE_B_ORIGIN[2] + NODE_B_DART_ANTENNA_LOCAL[2],
+];
+
 /**
  * L2 Fastlet Pod #1 layout (V-03 fix):
- * Front-facing stepped terrace puts podcgroup-reclaimer (front-top-left), shared-egress (front-bottom-left),
- * and the 3D WatermarkGauge (front-center open gallery at [-0.78, -0.05, +1.95]) 100% unobstructed from L2 camera!
+ * Front-facing stepped terrace puts podcgroup-reclaimer (front-top-left), shared-egress Firewall+Vault (front-bottom-left),
+ * and the external 3D WatermarkGauge (front-center open gallery at [-0.82, -0.05, +2.32]) 100% unobstructed from L2 camera!
  */
 export const L2_FASTLET_LOCAL_BOXES: Record<string, BoxSpec> = {
   'fastlet-core': { pos: [-2.45, 0.95, -1.45], size: [2.0, 1.45, 2.3] },
@@ -73,7 +87,7 @@ export const L2_FASTLET_LOCAL_BOXES: Record<string, BoxSpec> = {
   'fcvm-rack': { pos: [1.65, 0.25, -0.1], size: [3.8, 3.1, 4.8] },
 };
 
-export const L2_WATERMARK_GAUGE_LOCAL: [number, number, number] = [-0.78, -0.05, 1.95];
+export const L2_WATERMARK_GAUGE_LOCAL: [number, number, number] = [-0.82, -0.05, 2.32];
 
 export const L3_DECK_Y = {
   guestUserspace: 4.2,
@@ -111,16 +125,16 @@ export const CAMERA_PRESETS: Record<ZoomLevel, CameraPreset> = {
     subtitle: 'KVM / XFS / ublk 底座 · firecracker-runtime & NodeAgent · Fastlet & Container Pods',
   },
   L2: {
-    position: [FASTLET_1_WORLD[0] + 8.8, FASTLET_1_WORLD[1] + 6.4, FASTLET_1_WORLD[2] + 11.8],
-    target: [FASTLET_1_WORLD[0] - 0.15, FASTLET_1_WORLD[1] + 0.1, FASTLET_1_WORLD[2] + 0.25],
+    position: [FASTLET_1_WORLD[0] + 6.4, FASTLET_1_WORLD[1] + 5.8, FASTLET_1_WORLD[2] + 12.8],
+    target: [FASTLET_1_WORLD[0] - 0.15, FASTLET_1_WORLD[1] + 0.05, FASTLET_1_WORLD[2] + 0.3],
     label: 'L2 · Fastlet Pod 内部解剖',
-    subtitle: '原子准入 · podcgroup 3D 水位柱 & L1 软回收 · Shared Egress · 高密度 FCVM 阵列',
+    subtitle: '原子准入 · 外置 3D 水位液柱 · 防火墙与金库门 · 高密度 FCVM 刀片阵列',
   },
   L3: {
-    position: [17.4, 9.2, 22.8],
-    target: [0, 1.05, 0],
+    position: [17.8, 9.4, 23.4],
+    target: [0, 1.0, 0],
     label: 'L3 · 单台 FCVM & OverlayBD 显微爆炸台',
-    subtitle: 'Guest Execd & RAM · VirtIO 内核 · Jailer/Balloon · OCI OverlayBD vs Native S3 XFS',
+    subtitle: 'sandbox-init/execd & DIMM RAM · VirtIO 子卡 · 细丝 Jailer/火焰核心 · 双轨存储底座',
   },
 };
 
@@ -139,7 +153,7 @@ export function getWorldEntityAnchor(entityId: string): [number, number, number]
   }
   if (entityId === 'node-a') return [NODE_A_ORIGIN[0], 2.5, NODE_A_ORIGIN[2]];
   if (entityId === 'node-b') return [NODE_B_ORIGIN[0], 2.5, NODE_B_ORIGIN[2]];
-  if (entityId === 'node-b-dart') return [NODE_B_ORIGIN[0] - 2.1, 2.2, NODE_B_ORIGIN[2] + 3.1];
+  if (entityId === 'node-b-dart') return NODE_B_DART_ANTENNA_WORLD;
   if (entityId === 'node-b-fastlet') return [NODE_B_ORIGIN[0] - 1.5, 3.4, NODE_B_ORIGIN[2] - 1.2];
   return [0, 2, 0];
 }

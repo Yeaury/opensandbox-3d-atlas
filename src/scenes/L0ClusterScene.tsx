@@ -1,22 +1,34 @@
 import React from 'react';
-import { Edges } from '@react-three/drei';
+import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../primitives/SpatialTag';
 import {
   FASTLET_1_WORLD,
   L0_CONTROL_BOXES,
-  L1_NODE_LOCAL_BOXES,
+  NODE_A_DART_ANTENNA_WORLD,
   NODE_A_ORIGIN,
+  NODE_B_DART_ANTENNA_WORLD,
   NODE_B_ORIGIN,
   getWorldEntityAnchor,
 } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
+import { anodizedMetalProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
-import { ArchBlock } from '../primitives/ArchBlock';
-import { GlassChassis } from '../primitives/GlassChassis';
 import { DataConduit } from '../primitives/DataConduit';
+import {
+  ArtifactSilos,
+  FastPathLanes,
+  IngressGateArch,
+  K8sHelmWheel,
+  K8sOperatorTower,
+  OsbCubeRouter,
+  ReconcilerGears,
+  SandboxProxyPrism,
+  SdkConsole,
+} from '../models/control';
+import { BareMetalChassis } from '../models/node';
 
-/* Module-level constant endpoints (E-01 fix: zero per-render array reallocations / GPU leaks) */
+/* Module-level constant endpoints (E-01: zero per-render array reallocations / GPU leaks) */
 const P_SDK = getWorldEntityAnchor('sdk-clients');
 const P_OSB = getWorldEntityAnchor('osb-server');
 const P_INGRESS = getWorldEntityAnchor('osb-ingress');
@@ -37,22 +49,14 @@ const P_FASTLET1_PROXY: [number, number, number] = [
   FASTLET_1_WORLD[2] - 1.45,
 ];
 const P_NODE_B_FASTLET = getWorldEntityAnchor('node-b-fastlet');
-const P_NODE_B_DART_TOP: [number, number, number] = [
-  NODE_B_ORIGIN[0] - 2.1,
-  2.45,
-  NODE_B_ORIGIN[2] + 3.1,
-];
 
-// V-05 fix: anchor DART P2P arc directly onto Node A's real cyan dart-p2p block (x=+0.05), NOT red NodeJanitor!
-const P_NODE_A_DART_TOP: [number, number, number] = [
-  NODE_A_ORIGIN[0] + L1_NODE_LOCAL_BOXES['dart-p2p'].pos[0],
-  L1_NODE_LOCAL_BOXES['dart-p2p'].pos[1] + L1_NODE_LOCAL_BOXES['dart-p2p'].size[1] / 2 + 0.05,
-  NODE_A_ORIGIN[2] + L1_NODE_LOCAL_BOXES['dart-p2p'].pos[2],
-];
+// V-05: Anchor inter-node DART P2P arc strictly tip-to-tip between Node A & Node B microwave ring antennas
+const P_NODE_A_DART_ANTENNA = NODE_A_DART_ANTENNA_WORLD;
+const P_NODE_B_DART_ANTENNA = NODE_B_DART_ANTENNA_WORLD;
 const P_DART_MID_TAG: [number, number, number] = [
-  (P_NODE_A_DART_TOP[0] + P_NODE_B_DART_TOP[0]) * 0.5,
-  4.35,
-  P_NODE_A_DART_TOP[2],
+  (P_NODE_A_DART_ANTENNA[0] + P_NODE_B_DART_ANTENNA[0]) * 0.5,
+  4.95,
+  P_NODE_A_DART_ANTENNA[2],
 ];
 
 interface L0ClusterSceneProps {
@@ -72,26 +76,42 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
   const nodeBDimmed = level !== 'L0';
   const showL0Labels = level === 'L0';
 
+  const osbActiveBranch: 'k8s' | 'fastpath' | 'both' | 'none' =
+    activeFlows.has('osb-to-fastpath') && activeEntities.has('osb-k8s-operator')
+      ? 'both'
+      : activeFlows.has('osb-to-fastpath')
+        ? 'fastpath'
+        : activeEntities.has('osb-k8s-operator')
+          ? 'k8s'
+          : 'none';
+
   return (
     <group>
       {/* ===================== NORTH CONTROL PLANE DECK ===================== */}
       <group>
-        {/* Elevated Control Plane Platform (top surface = 4.025, all 9 blocks seated flush) */}
-        <mesh position={[0, 3.8, -12.5]} receiveShadow>
-          <boxGeometry args={[30.8, 0.45, 9.4]} />
-          <meshStandardMaterial
-            color={tokens.scene.deckFill}
-            roughness={0.55}
-            metalness={theme === 'dark' ? 0.35 : 0.08}
-            transparent={controlDimmed}
-            opacity={controlDimmed ? 0.16 : 0.94}
+        {/* Chamfered Elevated Control Plane Platform (top surface = 4.025, all 9 models seated flush) */}
+        <RoundedBox
+          args={[30.8, 0.45, 9.4]}
+          radius={0.08}
+          smoothness={3}
+          position={[0, 3.8, -12.5]}
+          receiveShadow
+        >
+          <meshPhysicalMaterial
+            {...anodizedMetalProps(tokens, {
+              variant: 'dark',
+              dimmed: controlDimmed,
+            })}
           />
-          <Edges color={controlDimmed ? tokens.scene.wireBase : tokens.scene.deckEdge} threshold={15} />
-        </mesh>
+          <Edges
+            color={controlDimmed ? tokens.scene.wireBase : tokens.materials.chamferEdge}
+            threshold={20}
+          />
+        </RoundedBox>
 
-        {/* V-02 fix: Deck title anchored cleanly above rear north edge so it never collides with blocks */}
+        {/* V-02: Deck title anchored cleanly above rear north edge so it never collides with models */}
         {showLabels && showL0Labels && (
-          <SpatialTag position={[0, 7.1, -17.3]} visible zIndex={9}>
+          <SpatialTag position={[0, 7.25, -17.35]} visible zIndex={9}>
             <div
               className="spatial-label compact"
               style={{
@@ -105,8 +125,8 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           </SpatialTag>
         )}
 
-        {/* Control plane blocks — all seated flush on y = 4.025 */}
-        <ArchBlock
+        {/* 9 Bespoke L0 Control & Artifact Industrial Models — all seated flush on y = 4.025 */}
+        <SdkConsole
           id="sdk-clients"
           position={L0_CONTROL_BOXES['sdk-clients'].pos}
           size={L0_CONTROL_BOXES['sdk-clients'].size}
@@ -118,7 +138,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('sdk-clients')}
         />
 
-        <ArchBlock
+        <IngressGateArch
           id="osb-ingress"
           position={L0_CONTROL_BOXES['osb-ingress'].pos}
           size={L0_CONTROL_BOXES['osb-ingress'].size}
@@ -130,7 +150,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('osb-ingress')}
         />
 
-        <ArchBlock
+        <SandboxProxyPrism
           id="fsb-sandbox-proxy"
           position={L0_CONTROL_BOXES['fsb-sandbox-proxy'].pos}
           size={L0_CONTROL_BOXES['fsb-sandbox-proxy'].size}
@@ -144,7 +164,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('fsb-sandbox-proxy')}
         />
 
-        <ArchBlock
+        <OsbCubeRouter
           id="osb-server"
           position={L0_CONTROL_BOXES['osb-server'].pos}
           size={L0_CONTROL_BOXES['osb-server'].size}
@@ -155,9 +175,10 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('osb-server')}
+          activeBranch={osbActiveBranch}
         />
 
-        <ArchBlock
+        <K8sHelmWheel
           id="k8s-apiserver"
           position={L0_CONTROL_BOXES['k8s-apiserver'].pos}
           size={L0_CONTROL_BOXES['k8s-apiserver'].size}
@@ -170,19 +191,20 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('k8s-apiserver')}
         />
 
-        <ArchBlock
+        <K8sOperatorTower
           id="osb-k8s-operator"
           position={L0_CONTROL_BOXES['osb-k8s-operator'].pos}
           size={L0_CONTROL_BOXES['osb-k8s-operator'].size}
           category="control"
           title="OSB K8s Operator"
           subtitle="BatchSandbox · Pool"
+          labelOffset={[0, 0.78, 1.32]}
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('osb-k8s-operator')}
         />
 
-        <ArchBlock
+        <FastPathLanes
           id="fsb-fastpath"
           position={L0_CONTROL_BOXES['fsb-fastpath'].pos}
           size={L0_CONTROL_BOXES['fsb-fastpath'].size}
@@ -195,7 +217,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('fsb-fastpath')}
         />
 
-        <ArchBlock
+        <ReconcilerGears
           id="fsb-reconcilers"
           position={L0_CONTROL_BOXES['fsb-reconcilers'].pos}
           size={L0_CONTROL_BOXES['fsb-reconcilers'].size}
@@ -207,7 +229,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           scenarioActive={activeEntities.has('fsb-reconcilers')}
         />
 
-        <ArchBlock
+        <ArtifactSilos
           id="artifact-registry"
           position={L0_CONTROL_BOXES['artifact-registry'].pos}
           size={L0_CONTROL_BOXES['artifact-registry'].size}
@@ -218,19 +240,24 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('artifact-registry')}
+          uploading={activeFlows.has('node-a-to-registry')}
         />
       </group>
 
-      {/* ===================== NODE A (PRIMARY INTERACTIVE NODE) ===================== */}
+      {/* ===================== NODE A (PRIMARY INTERACTIVE 4U BARE-METAL CHASSIS) ===================== */}
       <group position={NODE_A_ORIGIN}>
-        <GlassChassis
+        <BareMetalChassis
           id="node-a"
           position={[0, 3.4, 0]}
           size={[13.6, 6.8, 10.6]}
           category="fastlet"
           title="Worker Node A · ecs.ebmg9ae.48xlarge"
-          subtitle={level === 'L0' ? '192c / 755GiB · 顶部 L1 切宿主机剖面' : 'X-Ray 剖面 · KVM / XFS / ublk / NodeAgent'}
-          mode={level === 'L0' ? 'solid' : 'cutaway'}
+          subtitle={
+            level === 'L0'
+              ? '192c / 755GiB · 顶部 L1 切宿主机剖面'
+              : 'X-Ray 剖面 · KVM / XFS / ublk / NodeAgent'
+          }
+          mode={level === 'L0' ? 'solid' : level === 'L1' ? 'cutaway' : 'ghost'}
           showLabel={level === 'L0' || level === 'L1'}
           labelOffset={[0, 3.55, -5.0]}
           highlighted={activeEntities.has('node-a')}
@@ -241,9 +268,9 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         {children}
       </group>
 
-      {/* ===================== NODE B (PEER WORKER NODE) ===================== */}
+      {/* ===================== NODE B (UNIFIED TWIN 4U BARE-METAL PEER NODE) ===================== */}
       <group position={NODE_B_ORIGIN}>
-        <GlassChassis
+        <BareMetalChassis
           id="node-b"
           position={[0, 3.4, 0]}
           size={[13.6, 6.8, 10.6]}
@@ -254,56 +281,9 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           showLabel={showL0Labels}
           labelOffset={[0, 3.55, -5.0]}
           highlighted={activeEntities.has('node-b')}
+          isPeerNode
           onSelect={() => selectEntity('dart-p2p')}
-        >
-          {!nodeBDimmed && (
-            <group position={[0, -3.4, 0]}>
-              <mesh position={[0, 0.55, -2.0]}>
-                <boxGeometry args={[12.0, 0.75, 4.6]} />
-                <meshStandardMaterial
-                  color={tokens.categories.storage.surface}
-                  transparent
-                  opacity={0.75}
-                  roughness={0.45}
-                />
-                <Edges color={tokens.categories.storage.edge} />
-              </mesh>
-              <mesh position={[-2.1, 1.95, 3.1]}>
-                <boxGeometry args={[3.0, 1.0, 2.2]} />
-                <meshStandardMaterial
-                  color={activeEntities.has('node-b') ? tokens.categories.network.primary : tokens.categories.network.surface}
-                  emissive={tokens.categories.network.emissive}
-                  emissiveIntensity={activeEntities.has('node-b') ? 0.9 : 0.15}
-                  transparent
-                  opacity={0.85}
-                />
-                <Edges color={tokens.categories.network.edge} />
-              </mesh>
-              <mesh position={[-1.6, 3.5, -1.4]}>
-                <boxGeometry args={[7.2, 3.6, 5.2]} />
-                <meshPhysicalMaterial
-                  color={activeEntities.has('node-b') ? tokens.categories.vm.primary : tokens.categories.fastlet.surface}
-                  emissive={tokens.categories.fastlet.emissive}
-                  emissiveIntensity={activeEntities.has('node-b') ? 0.5 : 0.08}
-                  transparent
-                  opacity={0.45}
-                  roughness={0.28}
-                />
-                <Edges color={tokens.categories.fastlet.edge} />
-              </mesh>
-              <mesh position={[4.2, 2.7, -1.4]}>
-                <boxGeometry args={[3.8, 2.5, 4.8]} />
-                <meshPhysicalMaterial
-                  color={tokens.categories.vm.surface}
-                  transparent
-                  opacity={0.42}
-                  roughness={0.35}
-                />
-                <Edges color={tokens.categories.vm.edge} />
-              </mesh>
-            </group>
-          )}
-        </GlassChassis>
+        />
       </group>
 
       {/* ===================== L0 INTER-COMPONENT CONDUITS (constant anchors) ===================== */}
@@ -311,7 +291,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         from={P_SDK}
         to={P_OSB}
         category="dataplane"
-        arcHeight={0.9}
+        arcHeight={0.95}
         active={activeFlows.has('sdk-to-osb')}
         dimmed={controlDimmed}
       />
@@ -335,7 +315,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         from={P_OSB}
         to={P_FASTPATH}
         category="control"
-        arcHeight={2.0}
+        arcHeight={2.1}
         active={activeFlows.has('osb-to-fastpath')}
         dimmed={controlDimmed}
       />
@@ -343,7 +323,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         from={P_FASTPATH}
         to={P_K8S}
         category="control"
-        arcHeight={1.2}
+        arcHeight={1.25}
         active={activeFlows.has('fastpath-to-k8s')}
         dimmed={controlDimmed}
       />
@@ -351,7 +331,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         from={P_RECONCILERS}
         to={P_K8S}
         category="control"
-        arcHeight={1.1}
+        arcHeight={1.15}
         bidirectional
         active={activeFlows.has('reconciler-to-k8s')}
         dimmed={controlDimmed}
@@ -383,28 +363,28 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
       />
       <DataConduit
         from={P_REGISTRY}
-        to={P_NODE_B_DART_TOP}
+        to={P_NODE_B_DART_ANTENNA}
         category="storage"
         arcHeight={3.2}
         active={activeFlows.has('registry-to-node-b')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={P_NODE_A_DART_TOP}
+        from={P_NODE_A_DART_ANTENNA}
         to={P_REGISTRY}
         category="storage"
         arcHeight={4.2}
         active={activeFlows.has('node-a-to-registry')}
         dimmed={controlDimmed}
       />
-      {/* V-05 fix: Inter-node Native S3 DART P2P Bus anchored from real Node A dart-p2p to Node B dart-p2p */}
+      {/* V-05: Inter-node Native S3 DART P2P Arc anchored strictly antenna-tip to antenna-tip */}
       <DataConduit
-        from={P_NODE_A_DART_TOP}
-        to={P_NODE_B_DART_TOP}
+        from={P_NODE_A_DART_ANTENNA}
+        to={P_NODE_B_DART_ANTENNA}
         category="network"
-        arcHeight={2.6}
+        arcHeight={2.5}
         bidirectional
-        radius={0.07}
+        radius={0.068}
         pulseCount={5}
         active={activeFlows.has('dart-p2p-link')}
         dimmed={level === 'L2'}
