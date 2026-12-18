@@ -272,6 +272,7 @@ export const FirecrackerFlameCore: React.FC<FirecrackerFlameCoreProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="firecracker-vmm"
+          scope="deck2"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

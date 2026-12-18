@@ -2,7 +2,40 @@ import { useMemo } from 'react';
 import { getScenarioById } from './scenarios';
 import { useAppStore } from '../store/useAppStore';
 
+/**
+ * Direct cross-layer conduit topology for interactive click/hover Focus-Context highlighting
+ * (strictly verified against OSB/FSB architecture: OCI OverlayBD and Native S3 DART never cross-link;
+ * fastlet-proxy handles inbound ingress only and is excluded from outbound shared-egress).
+ */
+const ENTITY_RELATED_FLOWS: Record<string, string[]> = {
+  'sdk-clients': ['sdk-to-osb', 'sdk-to-ingress'],
+  'osb-server': ['sdk-to-osb', 'osb-to-fastpath'],
+  'osb-ingress': ['sdk-to-ingress', 'ingress-to-fastlet'],
+  'fsb-sandbox-proxy': ['ingress-to-fastlet'],
+  'k8s-apiserver': ['fastpath-to-k8s', 'reconciler-to-k8s'],
+  'osb-k8s-operator': ['reconciler-to-k8s'],
+  'fsb-fastpath': ['osb-to-fastpath', 'fastpath-to-k8s', 'fastpath-to-fastlet', 'fastpath-to-node-b'],
+  'fsb-reconcilers': ['reconciler-to-k8s'],
+  'artifact-registry': ['node-a-to-registry', 'registry-to-node-b'],
+  'runtime-agent': ['fastpath-to-fastlet'],
+  'overlaybd-ublkd': ['ublk-to-ublkd', 'ublkd-to-xfs', 'l3-ublk-vmm'],
+  'host-ublk-devices': ['ublk-to-ublkd', 'l3-ublk-vmm'],
+  'dart-p2p': ['dart-p2p-link', 'node-a-to-registry', 'registry-to-node-b', 'l3-dart-xfs'],
+  'host-xfs-reflink': ['ublkd-to-xfs', 'dart-p2p-link', 'l3-xfs-vmm', 'l3-dart-xfs'],
+  'fastlet-core': ['fastpath-to-fastlet', 'reclaimer-to-rack'],
+  'fastlet-proxy': ['ingress-to-fastlet'],
+  'podcgroup-reclaimer': ['reclaimer-to-rack'],
+  'shared-egress': ['rack-to-egress'],
+  'prewarmed-net-slots': ['fastpath-to-fastlet', 'rack-to-egress', 'l3-vmm-kernel'],
+  'fcvm-rack': ['reclaimer-to-rack', 'rack-to-egress', 'ingress-to-fastlet'],
+  'firecracker-vmm': ['l3-vmm-kernel', 'l3-ublk-vmm', 'l3-xfs-vmm'],
+  'jailer-cage': ['l3-vmm-kernel'],
+  'guest-kernel-virtio': ['l3-vmm-kernel', 'l3-kernel-execd'],
+  'guest-execd': ['l3-kernel-execd'],
+};
+
 export interface ActiveScenarioVisuals {
+  hasActiveScenario: boolean;
   activeEntities: Set<string>;
   activeFlows: Set<string>;
   effectiveWatermarkPct: number;
@@ -18,13 +51,27 @@ export function useActiveScenarioVisuals(): ActiveScenarioVisuals {
   const scenarioStepIndex = useAppStore((s) => s.scenarioStepIndex);
   const memoryWatermarkPct = useAppStore((s) => s.memoryWatermarkPct);
   const reclaimerEnabled = useAppStore((s) => s.reclaimerEnabled);
+  const selectedEntityId = useAppStore((s) => s.selectedEntityId);
+  const hoveredEntityId = useAppStore((s) => s.hoveredEntityId);
 
   return useMemo(() => {
     const scenario = getScenarioById(activeScenarioId);
     const step = scenario?.steps[scenarioStepIndex];
+    const hasActiveScenario = Boolean(scenario && step);
 
     const activeEntities = new Set<string>(step?.activeEntities ?? []);
     const activeFlows = new Set<string>(step?.activeFlows ?? []);
+
+    // In free exploration (no running scenario), hovering or selecting any component lights up its real cross-layer conduits
+    if (!hasActiveScenario) {
+      const focusId = hoveredEntityId ?? selectedEntityId;
+      if (focusId) {
+        const flows = ENTITY_RELATED_FLOWS[focusId];
+        if (flows) {
+          for (const f of flows) activeFlows.add(f);
+        }
+      }
+    }
 
     const effectiveWatermarkPct = step?.memoryWatermarkPct ?? memoryWatermarkPct;
 
@@ -49,6 +96,7 @@ export function useActiveScenarioVisuals(): ActiveScenarioVisuals {
     const statsPollingSec: 65535 | 2 = reclaimState !== 'idle' ? 2 : 65535;
 
     return {
+      hasActiveScenario,
       activeEntities,
       activeFlows,
       effectiveWatermarkPct,
@@ -58,5 +106,5 @@ export function useActiveScenarioVisuals(): ActiveScenarioVisuals {
       dirtyBlocksMode: step?.dirtyBlocksMode ?? 'none',
       egressVerdict: step?.egressVerdict ?? 'none',
     };
-  }, [activeScenarioId, scenarioStepIndex, memoryWatermarkPct, reclaimerEnabled]);
+  }, [activeScenarioId, scenarioStepIndex, memoryWatermarkPct, reclaimerEnabled, selectedEntityId, hoveredEntityId]);
 }

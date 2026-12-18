@@ -149,6 +149,7 @@ export const L3UblkRingBridge: React.FC<L3UblkRingBridgeProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="host-ublk-devices"
+          scope="deck1"
           zIndex={12}
         >
           <div
@@ -302,6 +303,7 @@ export const L3DartHexCluster: React.FC<L3DartHexClusterProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="dart-p2p"
+          scope="deck1"
           zIndex={12}
         >
           <div
@@ -551,6 +553,7 @@ export const L3XfsPlatterCowDeck: React.FC<L3XfsPlatterCowDeckProps> = ({
           accentColor={hasDirty ? tokens.status.dirty : cat.primary}
           highlighted={isHighlighted || hasDirty}
           entityId="host-xfs-reflink"
+          scope="deck1"
           zIndex={12}
         >
           <div
@@ -731,6 +734,7 @@ export const L3PrivateNetSlot: React.FC<L3PrivateNetSlotProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="prewarmed-net-slots"
+          scope="deck1"
           zIndex={12}
         >
           <div

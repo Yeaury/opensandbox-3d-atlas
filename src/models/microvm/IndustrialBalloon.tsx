@@ -416,6 +416,7 @@ export const IndustrialBalloon: React.FC<IndustrialBalloonProps> = ({
           accentColor={chamberEdgeColor}
           highlighted={isHighlighted}
           entityId="podcgroup-reclaimer"
+          scope="deck2"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

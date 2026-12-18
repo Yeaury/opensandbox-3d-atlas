@@ -178,6 +178,7 @@ const L3MicroVMStage: React.FC = () => {
         size={DECK_SPECS.deck4.size}
         deckCode="DECK 04"
         deckTitle="Guest Userspace & DIMM RAM"
+        deckScope="deck4"
         accentCategory="dataplane"
         tokens={tokens}
         showLabels={showLabels}
@@ -208,6 +209,7 @@ const L3MicroVMStage: React.FC = () => {
         size={DECK_SPECS.deck3.size}
         deckCode="DECK 03"
         deckTitle="Guest Linux Kernel & VirtIO"
+        deckScope="deck3"
         accentCategory="vm"
         tokens={tokens}
         showLabels={showLabels}
@@ -229,6 +231,7 @@ const L3MicroVMStage: React.FC = () => {
         size={DECK_SPECS.deck2.size}
         deckCode="DECK 02"
         deckTitle="Firecracker VMM · Jailer · Balloon"
+        deckScope="deck2"
         accentCategory="memory"
         tokens={tokens}
         showLabels={showLabels}
@@ -269,6 +272,7 @@ const L3MicroVMStage: React.FC = () => {
         size={DECK_SPECS.deck1.size}
         deckCode="DECK 01"
         deckTitle="OCI OverlayBD | Native S3 XFS | vmtap0"
+        deckScope="deck1"
         accentCategory="storage"
         tokens={tokens}
         showLabels={showLabels}

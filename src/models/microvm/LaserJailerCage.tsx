@@ -206,6 +206,7 @@ export const LaserJailerCage: React.FC<LaserJailerCageProps> = ({
           accentColor={beamColor}
           highlighted={isHighlighted}
           entityId="jailer-cage"
+          scope="deck2"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

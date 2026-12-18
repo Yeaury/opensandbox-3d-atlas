@@ -68,13 +68,11 @@ interface L1NodeSceneProps {
  * - Contrasting Corrugated ISO Shipping Container Pod vs Open Blade-Rack Fastlet Pods
  */
 export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
-  const level = useAppStore((s) => s.level);
   const theme = useAppStore((s) => s.theme);
   const tokens = THEME_TOKENS[theme];
-  const { activeEntities, activeFlows } = useActiveScenarioVisuals();
+  const { hasActiveScenario, activeEntities, activeFlows } = useActiveScenarioVisuals();
 
-  const showL1Labels = level === 'L1';
-  const dimHostDetails = level === 'L2';
+  const dimInactiveConduit = (isActive: boolean) => hasActiveScenario && !isActive;
 
   return (
     <group>
@@ -86,9 +84,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="vm"
         title="/dev/kvm"
         subtitle="KVM · FMS / T2 / T2A"
-        dimmed={dimHostDetails}
-        exposedSled={showL1Labels}
-        labelVisible={showL1Labels}
+        exposedSled
+        labelScope="L1"
         compactLabel
         labelOffset={[0, 0.36, 9.35]}
         pinOffset={[0, -0.02, 8.22]}
@@ -102,9 +99,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="storage"
         title="XFS Reflink Root"
         subtitle="FICLONE COW · Local Cache"
-        dimmed={dimHostDetails}
-        exposedSled={showL1Labels}
-        labelVisible={showL1Labels}
+        exposedSled
+        labelScope="L1"
         compactLabel
         labelOffset={[0, 0.36, 9.45]}
         pinOffset={[-0.24, 0.08, 8.28]}
@@ -118,8 +114,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="storage"
         title="/dev/ublkb*"
         subtitle="io_uring Block Devices"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         labelOffset={[2.1, -0.12, 1.4]}
         pinOffset={[0.85, 0.04, 1.1]}
@@ -137,13 +132,9 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         <meshPhysicalMaterial
           {...anodizedMetalProps(tokens, {
             variant: 'dark',
-            dimmed: dimHostDetails,
           })}
         />
-        <Edges
-          color={dimHostDetails ? tokens.scene.wireBase : tokens.categories.network.edge}
-          threshold={20}
-        />
+        <Edges color={tokens.categories.network.edge} threshold={20} />
       </RoundedBox>
 
       {/* V-06: Supported Frosted-Glass DaemonSet Mezzanine Tray (top surface = 1.45, zero floating!) */}
@@ -158,13 +149,9 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
           <meshPhysicalMaterial
             {...frostedGlassProps(tokens, {
               opacity: theme === 'dark' ? 0.34 : 0.48,
-              dimmed: dimHostDetails,
             })}
           />
-          <Edges
-            color={dimHostDetails ? tokens.scene.wireBase : tokens.materials.chamferEdge}
-            threshold={18}
-          />
+          <Edges color={tokens.materials.chamferEdge} threshold={18} />
         </RoundedBox>
         {MEZZANINE_PILLARS.map((p, idx) => (
           <mesh key={idx} position={p} raycast={() => null}>
@@ -172,7 +159,6 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
             <meshPhysicalMaterial
               {...anodizedMetalProps(tokens, {
                 variant: 'brushed',
-                dimmed: dimHostDetails,
               })}
             />
           </mesh>
@@ -187,8 +173,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="fastlet"
         title="Runtime Agent"
         subtitle="Native S3 · hostready"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('runtime-agent')}
       />
@@ -200,8 +185,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="storage"
         title="overlaybd-ublkd"
         subtitle="OCI 1MiB · USER_RECOVERY"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('overlaybd-ublkd')}
       />
@@ -213,8 +197,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="network"
         title="DART P2P"
         subtitle="Native S3 4MiB Swarm"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('dart-p2p')}
       />
@@ -226,8 +209,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="fastlet"
         title="OSB NodeAgent"
         subtitle="CRI · eBPF · vm-console"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('osb-nodeagent')}
       />
@@ -239,8 +221,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="security"
         title="NodeJanitor"
         subtitle="Orphan Fence GC"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('node-janitor')}
       />
@@ -253,8 +234,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="fastlet"
         title="Fastlet Pod #2"
         subtitle="Warm Standby Pool"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
       />
 
@@ -265,8 +245,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="vm"
         title="Container Sandbox Pod"
         subtitle="BatchSandbox / Kata / Execd-Init"
-        dimmed={dimHostDetails}
-        labelVisible={showL1Labels}
+        labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('container-sandbox-pod')}
       />
@@ -280,7 +259,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="storage"
         bidirectional
         active={activeFlows.has('ublk-to-ublkd')}
-        dimmed={dimHostDetails}
+        dimmed={dimInactiveConduit(activeFlows.has('ublk-to-ublkd'))}
         radius={0.036}
       />
       <DataConduit
@@ -291,7 +270,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="storage"
         bidirectional
         active={activeFlows.has('ublkd-to-xfs')}
-        dimmed={dimHostDetails}
+        dimmed={dimInactiveConduit(activeFlows.has('ublkd-to-xfs'))}
         radius={0.034}
       />
       <DataConduit
@@ -301,7 +280,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         mode="orthogonal"
         category="network"
         active={activeFlows.has('dart-p2p-link')}
-        dimmed={dimHostDetails}
+        dimmed={dimInactiveConduit(activeFlows.has('dart-p2p-link'))}
         radius={0.036}
       />
       <DataConduit
@@ -312,7 +291,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         arcHeight={0.35}
         bidirectional
         active={activeFlows.has('fastpath-to-fastlet')}
-        dimmed={dimHostDetails}
+        dimmed={dimInactiveConduit(activeFlows.has('fastpath-to-fastlet'))}
         radius={0.036}
       />
       {/* OSEP-0019: NodeAgent observes both Container CRI & Firecracker vm-console streams */}
@@ -323,7 +302,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="fastlet"
         arcHeight={0.25}
         active={activeEntities.has('osb-nodeagent') || activeEntities.has('container-sandbox-pod')}
-        dimmed={dimHostDetails || level === 'L0'}
+        dimmed={dimInactiveConduit(activeEntities.has('osb-nodeagent') || activeEntities.has('container-sandbox-pod'))}
         pulseCount={2}
         radius={0.024}
       />
@@ -334,7 +313,7 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         category="fastlet"
         arcHeight={0.25}
         active={activeEntities.has('osb-nodeagent')}
-        dimmed={dimHostDetails || level === 'L0'}
+        dimmed={dimInactiveConduit(activeEntities.has('osb-nodeagent'))}
         pulseCount={2}
         radius={0.024}
       />

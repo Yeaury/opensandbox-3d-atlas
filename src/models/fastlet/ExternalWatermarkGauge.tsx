@@ -17,7 +17,6 @@ export interface ExternalWatermarkGaugeProps {
   effectiveWatermarkPct: number;
   reclaimState: 'idle' | 'reclaiming' | 'pressure-gate';
   statsPollingSec: 65535 | 2;
-  showL2Labels: boolean;
 }
 
 const GAUGE_HEIGHT = 3.1;
@@ -39,7 +38,6 @@ export const ExternalWatermarkGauge: React.FC<ExternalWatermarkGaugeProps> = ({
   effectiveWatermarkPct,
   reclaimState,
   statsPollingSec,
-  showL2Labels,
 }) => {
   const { theme, isDark, tokens, isHighlighted, showLabels, interaction } = useEntityModelState(
     'podcgroup-reclaimer',
@@ -462,13 +460,14 @@ export const ExternalWatermarkGauge: React.FC<ExternalWatermarkGaugeProps> = ({
       </group>
 
       {/* ===================== CRISP LIVE TELEMETRY SPATIAL TAG ===================== */}
-      {showL2Labels && showLabels && (
+      {showLabels && (
         <SpatialTag
           position={[-0.08, GAUGE_HEIGHT / 2 + 0.24, 0.38]}
           anchorPosition={[0, GAUGE_HEIGHT / 2 - 0.12, 0.24]}
           accentColor={badgeColor}
           highlighted={isHighlighted || reclaimState !== 'idle'}
           entityId="podcgroup-reclaimer"
+          scope="L2"
           zIndex={isHighlighted ? 22 : 14}
         >
           <div

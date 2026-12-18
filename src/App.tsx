@@ -64,7 +64,8 @@ export const App: React.FC = () => {
       else if (e.key === 'h' || e.key === 'H') store.toggleZenMode();
       else if (e.key === 'f' || e.key === 'F') {
         if (store.selectedEntityId) {
-          const cam = getEntityFocusCamera(store.selectedEntityId, store.level);
+          const activeZone = store.level === 'L3' ? 'L3' : store.cameraLodZone;
+          const cam = getEntityFocusCamera(store.selectedEntityId, activeZone);
           store.flyTo(cam.position, cam.target);
         } else {
           store.resetCamera();

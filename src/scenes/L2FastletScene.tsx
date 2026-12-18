@@ -46,12 +46,14 @@ const PROXY_STANCHION_OFFSETS: Array<[number, number]> = [
  * Mounted inside L1NodeScene at FASTLET_1_LOCAL ([-2.2, 3.55, -1.4])
  * ========================================================================== */
 export const L2FastletScene: React.FC = () => {
-  const level = useAppStore((s) => s.level);
+  const cameraLodZone = useAppStore((s) => s.cameraLodZone);
+  const xrayMode = useAppStore((s) => s.xrayMode);
   const theme = useAppStore((s) => s.theme);
   const selectEntity = useAppStore((s) => s.selectEntity);
   const tokens = THEME_TOKENS[theme];
 
   const {
+    hasActiveScenario,
     activeEntities,
     activeFlows,
     effectiveWatermarkPct,
@@ -61,8 +63,8 @@ export const L2FastletScene: React.FC = () => {
     egressVerdict,
   } = useActiveScenarioVisuals();
 
-  const showL2Labels = level === 'L2';
-  const conduitDimmed = level === 'L0';
+  const dimInactiveConduit = (isActive: boolean) => hasActiveScenario && !isActive;
+  const podShellMode: 'solid' | 'cutaway' = cameraLodZone === 'L2' || xrayMode ? 'cutaway' : 'solid';
 
   const egressBadge =
     egressVerdict === 'deny'
@@ -81,13 +83,10 @@ export const L2FastletScene: React.FC = () => {
         size={[7.6, 4.2, 5.8]}
         category="fastlet"
         title="Fastlet Pod #1 · 高密度 MicroVM 宿主舱"
-        subtitle={
-          level === 'L2'
-            ? '原子准入 · 外置 3D 水位液柱 · 防火墙与金库门 · FCVM 刀片阵列'
-            : '点击顶部 L2 切换内部解剖'
-        }
-        mode={level === 'L2' ? 'cutaway' : 'solid'}
-        showLabel={level === 'L1' || level === 'L2'}
+        subtitle="原子准入 · 外置 3D 水位液柱 · 防火墙与金库门 · FCVM 刀片阵列"
+        mode={podShellMode}
+        showLabel
+        labelScope={['L1', 'L2']}
         onSelect={() => selectEntity('fastlet-core')}
       >
         {/* ===================== LEFT GOVERNANCE, FIREWALL/VAULT & PROXY BAYS ===================== */}
@@ -99,7 +98,7 @@ export const L2FastletScene: React.FC = () => {
           title="Fastlet Core"
           subtitle="原子准入账本 · Pod UID · Actions"
           badgeText={reclaimState === 'pressure-gate' ? '429 Gate' : 'Ledger'}
-          labelVisible={showL2Labels}
+          labelScope="L2"
           scenarioActive={activeEntities.has('fastlet-core')}
           reclaimState={reclaimState}
           flowActive={activeEntities.has('fastlet-core') || activeFlows.has('fastpath-to-fastlet')}
@@ -113,7 +112,7 @@ export const L2FastletScene: React.FC = () => {
           title="PodCgroup Reclaimer"
           subtitle="L1 软内存回收 · Balloon + memory.reclaim"
           badgeText={`${Math.round(effectiveWatermarkPct)}%`}
-          labelVisible={showL2Labels}
+          labelScope="L2"
           scenarioActive={activeEntities.has('podcgroup-reclaimer') || reclaimState !== 'idle'}
           reclaimState={reclaimState}
           effectiveWatermarkPct={effectiveWatermarkPct}
@@ -124,7 +123,6 @@ export const L2FastletScene: React.FC = () => {
           effectiveWatermarkPct={effectiveWatermarkPct}
           reclaimState={reclaimState}
           statsPollingSec={statsPollingSec}
-          showL2Labels={showL2Labels}
         />
 
         {/* Grounded brushed rack stanchions supporting elevated upper-gallery Fastlet Proxy (P2-02) */}
@@ -145,7 +143,7 @@ export const L2FastletScene: React.FC = () => {
           badgeText="f1."
           labelOffset={[0.05, 0.96, 0.15]}
           pinOffset={[0.04, 0.42, 0.35]}
-          labelVisible={showL2Labels}
+          labelScope="L2"
           scenarioActive={activeEntities.has('fastlet-proxy')}
           flowActive={activeFlows.has('ingress-to-fastlet') || activeEntities.has('fastlet-proxy')}
         />
@@ -161,7 +159,7 @@ export const L2FastletScene: React.FC = () => {
             badgeText={egressBadge}
             labelOffset={[-0.95, -0.18, 1.45]}
             pinOffset={[-0.1, -0.05, 1.05]}
-            labelVisible={showL2Labels}
+            labelScope="L2"
             scenarioActive={activeEntities.has('shared-egress') || egressVerdict !== 'none'}
             egressVerdict={egressVerdict}
           />
@@ -178,7 +176,7 @@ export const L2FastletScene: React.FC = () => {
           compactLabel
           labelOffset={[1.25, -0.06, 2.55]}
           pinOffset={[0.75, 0.18, 2.25]}
-          labelVisible={showL2Labels}
+          labelScope="L2"
           scenarioActive={activeEntities.has('prewarmed-net-slots')}
           flowActive={
             activeFlows.has('fastpath-to-fastlet') ||
@@ -192,7 +190,6 @@ export const L2FastletScene: React.FC = () => {
           balloonInflateRatio={balloonInflateRatio}
           scenarioActive={activeEntities.has('fcvm-rack')}
           egressActive={activeFlows.has('rack-to-egress')}
-          showL2Labels={showL2Labels}
         />
 
         {/* ===================== INTRA-FASTLET ORTHOGONAL DATA CONDUITS ===================== */}
@@ -206,7 +203,7 @@ export const L2FastletScene: React.FC = () => {
           radius={0.028}
           pulseCount={3}
           active={activeFlows.has('reclaimer-to-rack') || reclaimState !== 'idle'}
-          dimmed={conduitDimmed}
+          dimmed={dimInactiveConduit(activeFlows.has('reclaimer-to-rack') || reclaimState !== 'idle')}
         />
 
         <DataConduit
@@ -218,7 +215,7 @@ export const L2FastletScene: React.FC = () => {
           radius={0.028}
           pulseCount={3}
           active={activeFlows.has('rack-to-egress')}
-          dimmed={conduitDimmed}
+          dimmed={dimInactiveConduit(activeFlows.has('rack-to-egress'))}
         />
 
         <DataConduit
@@ -231,7 +228,7 @@ export const L2FastletScene: React.FC = () => {
           radius={0.028}
           pulseCount={3}
           active={activeFlows.has('ingress-to-fastlet')}
-          dimmed={conduitDimmed}
+          dimmed={dimInactiveConduit(activeFlows.has('ingress-to-fastlet'))}
         />
 
         <DataConduit
@@ -243,7 +240,7 @@ export const L2FastletScene: React.FC = () => {
           radius={0.028}
           pulseCount={3}
           active={activeFlows.has('fastpath-to-fastlet')}
-          dimmed={conduitDimmed}
+          dimmed={dimInactiveConduit(activeFlows.has('fastpath-to-fastlet'))}
         />
       </GlassChassis>
     </group>

@@ -4,7 +4,7 @@ import { SpatialTag } from './SpatialTag';
 import type { EntityCategory } from '../schema/types';
 import { THEME_TOKENS } from '../theme/tokens';
 import { anodizedMetalProps, frostedGlassProps } from '../theme/materials';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, type TagScope } from '../store/useAppStore';
 
 export interface GlassChassisProps {
   id?: string;
@@ -13,9 +13,10 @@ export interface GlassChassisProps {
   category?: EntityCategory;
   title?: string;
   subtitle?: string;
-  /** 'solid' = outer shell clickable; 'cutaway' = wireframe/non-blocking interior visible; 'ghost' = dimmed background */
+  /** 'solid' = crisp architectural glass; 'cutaway' = ultra-clear close-up shell; 'ghost' = subtle wireframe */
   mode: 'solid' | 'cutaway' | 'ghost';
   showLabel?: boolean;
+  labelScope?: TagScope | TagScope[];
   labelOffset?: [number, number, number];
   highlighted?: boolean;
   onSelect?: () => void;
@@ -31,6 +32,7 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
   subtitle,
   mode,
   showLabel = true,
+  labelScope,
   labelOffset,
   highlighted = false,
   onSelect,
@@ -51,14 +53,18 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       : mode === 'cutaway'
         ? theme === 'dark'
           ? highlighted
-            ? 0.1
-            : 0.05
+            ? 0.085
+            : 0.045
           : highlighted
-            ? 0.15
-            : 0.08
-        : highlighted
-          ? tokens.materials.glassOpacity + 0.08
-          : tokens.materials.glassOpacity;
+            ? 0.12
+            : 0.065
+        : theme === 'dark'
+          ? highlighted
+            ? 0.13
+            : 0.085
+          : highlighted
+            ? 0.16
+            : 0.11;
 
   const edgeColor =
     mode === 'ghost'
@@ -73,13 +79,38 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
 
   return (
     <group position={position}>
-      {/* Chamfered anodized floor plinth plate */}
+      {/* Chamfered anodized floor plinth plate (clickable Pod base anchor) */}
       <RoundedBox
         args={[w, 0.12, d]}
         radius={0.04}
         smoothness={3}
         position={[0, -h / 2 + 0.06, 0]}
         receiveShadow
+        onClick={
+          onSelect && mode !== 'ghost'
+            ? (e: { stopPropagation: () => void; delta?: number }) => {
+                e.stopPropagation();
+                if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
+                onSelect();
+              }
+            : undefined
+        }
+        onPointerOver={
+          onSelect && mode !== 'ghost'
+            ? (e: { stopPropagation: () => void }) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'pointer';
+              }
+            : undefined
+        }
+        onPointerOut={
+          onSelect && mode !== 'ghost'
+            ? (e: { stopPropagation: () => void }) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'auto';
+              }
+            : undefined
+        }
       >
         <meshPhysicalMaterial
           {...anodizedMetalProps(tokens, {
@@ -106,19 +137,8 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
         </>
       )}
 
-      {/* Outer frosted glass enclosure; non-raycastable in cutaway mode so interior clicks pass through */}
-      <mesh
-        raycast={mode === 'solid' ? undefined : () => null}
-        onClick={
-          mode === 'solid' && onSelect
-            ? (e: { stopPropagation: () => void; delta?: number }) => {
-                e.stopPropagation();
-                if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
-                onSelect();
-              }
-            : undefined
-        }
-      >
+      {/* Outer crystal-clear glass enclosure: NEVER blocks pointer raycasts into interior hardware from ANY distance */}
+      <mesh raycast={() => null}>
         <boxGeometry args={[w, h, d]} />
         <meshPhysicalMaterial
           {...frostedGlassProps(tokens, {
@@ -154,13 +174,14 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
         ))}
 
       {/* Chassis floating header tag */}
-      {showLabels && showLabel && title && mode !== 'ghost' && (
+      {showLabels && showLabel && title && (
         <SpatialTag
           position={tagPos}
           anchorPosition={[0, h / 2, -d / 2 + 0.35]}
           accentColor={cat.primary}
           highlighted={isSelected}
           entityId={id}
+          scope={labelScope}
           visible
           zIndex={10}
         >

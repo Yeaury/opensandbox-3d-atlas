@@ -398,6 +398,7 @@ export const ExecdInitBay: React.FC<ExecdInitBayProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="guest-execd"
+          scope="deck4"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

@@ -12,7 +12,7 @@ import {
   frostedGlassProps,
   getSilkscreenTexture,
 } from '../../theme/materials';
-import { useAppStore } from '../../store/useAppStore';
+import { useAppStore, type TagScope } from '../../store/useAppStore';
 
 export interface BareMetalChassisProps {
   id: string;
@@ -23,6 +23,7 @@ export interface BareMetalChassisProps {
   subtitle?: string;
   mode: 'solid' | 'cutaway' | 'ghost';
   showLabel?: boolean;
+  labelScope?: TagScope | TagScope[];
   labelOffset?: [number, number, number];
   highlighted?: boolean;
   isPeerNode?: boolean; // true for Worker Node B -> renders unified detailed twin interior!
@@ -571,6 +572,7 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
   subtitle,
   mode,
   showLabel = true,
+  labelScope,
   labelOffset,
   highlighted = false,
   isPeerNode = false,
@@ -590,19 +592,28 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
 
   const [w, h, d] = size;
 
+  // Crystal-clear glass on Node A even in solid showcase mode so internal L1/L2 hardware shines cleanly from L0
   const shellOpacity = isGhost
     ? tokens.scene.ghostOpacity
     : isCutaway
       ? theme === 'dark'
         ? highlighted
           ? 0.075
-          : 0.045
+          : 0.042
         : highlighted
-          ? 0.1
-          : 0.06
-      : highlighted
-        ? tokens.materials.glassOpacity + 0.07
-        : tokens.materials.glassOpacity;
+          ? 0.095
+          : 0.055
+      : !isPeerNode
+        ? theme === 'dark'
+          ? highlighted
+            ? 0.12
+            : 0.075
+          : highlighted
+            ? 0.14
+            : 0.1
+        : highlighted
+          ? tokens.materials.glassOpacity + 0.05
+          : tokens.materials.glassOpacity * 0.85;
 
   const edgeColor = isGhost
     ? tokens.scene.wireBase
@@ -616,7 +627,7 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
 
   return (
     <group position={position}>
-      {/* Heavy chamfered anodized bottom cooling chassis plinth (height = 0.14) */}
+      {/* Heavy chamfered anodized bottom cooling chassis plinth (height = 0.14; clickable chassis anchor) */}
       <RoundedBox
         args={[w, 0.14, d]}
         radius={0.045}
@@ -624,6 +635,31 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
         position={[0, -h / 2 + 0.07, 0]}
         receiveShadow
         castShadow={!isGhost}
+        onClick={
+          onSelect && !isGhost
+            ? (e: { stopPropagation: () => void; delta?: number }) => {
+                e.stopPropagation();
+                if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
+                onSelect();
+              }
+            : undefined
+        }
+        onPointerOver={
+          onSelect && !isGhost
+            ? (e: { stopPropagation: () => void }) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'pointer';
+              }
+            : undefined
+        }
+        onPointerOut={
+          onSelect && !isGhost
+            ? (e: { stopPropagation: () => void }) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'auto';
+              }
+            : undefined
+        }
       >
         <meshPhysicalMaterial
           {...anodizedMetalProps(tokens, {
@@ -769,11 +805,13 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
         </group>
       )}
 
-      {/* Outer frosted glass enclosure; clickable in 'solid' mode, non-raycastable ultra-subtle X-Ray in 'cutaway' */}
+      {/* Outer crystal-clear glass enclosure:
+          - Node A (!isPeerNode) NEVER intercepts pointer raycasts so users can click internal L1/L2 modules from ANY distance!
+          - Node B (isPeerNode display twin) remains clickable in solid mode to inspect cross-node DART P2P. */}
       <mesh
-        raycast={mode === 'solid' ? undefined : () => null}
+        raycast={isPeerNode && mode === 'solid' ? undefined : () => null}
         onClick={
-          mode === 'solid' && onSelect
+          isPeerNode && mode === 'solid' && onSelect
             ? (e: { stopPropagation: () => void; delta?: number }) => {
                 e.stopPropagation();
                 if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
@@ -782,7 +820,7 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
             : undefined
         }
         onPointerOver={
-          mode === 'solid' && onSelect
+          isPeerNode && mode === 'solid' && onSelect
             ? (e: { stopPropagation: () => void }) => {
                 e.stopPropagation();
                 document.body.style.cursor = 'pointer';
@@ -790,7 +828,7 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
             : undefined
         }
         onPointerOut={
-          mode === 'solid' && onSelect
+          isPeerNode && mode === 'solid' && onSelect
             ? (e: { stopPropagation: () => void }) => {
                 e.stopPropagation();
                 document.body.style.cursor = 'auto';
@@ -818,13 +856,14 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
       )}
 
       {/* Floating header SpatialTag */}
-      {showLabels && showLabel && title && !isGhost && (
+      {showLabels && showLabel && title && (
         <SpatialTag
           position={tagPos}
           anchorPosition={[0, h / 2, -d / 2 + 0.25]}
           accentColor={cat.primary}
           highlighted={isSelected}
           entityId={id}
+          scope={labelScope}
           visible
           zIndex={10}
         >

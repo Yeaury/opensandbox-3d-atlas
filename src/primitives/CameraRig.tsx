@@ -3,8 +3,13 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { CAMERA_PRESETS } from '../schema/spatial';
-import { useAppStore } from '../store/useAppStore';
+import { CAMERA_PRESETS, FASTLET_1_WORLD, NODE_A_ORIGIN } from '../schema/spatial';
+import { useAppStore, type WorldLabelScope } from '../store/useAppStore';
+
+/* Static 3D spatial reference centers for continuous distance-based LOD (zero per-frame allocations) */
+const NODE_A_CENTER = new THREE.Vector3(NODE_A_ORIGIN[0], 3.0, NODE_A_ORIGIN[2]);
+const FASTLET_1_CENTER = new THREE.Vector3(FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]);
+const CONTROL_DECK_CENTER = new THREE.Vector3(0, 5.0, -12.5);
 
 /**
  * Industry-grade CAD / Blender / Spline / Figma 3D Camera Controller:
@@ -349,7 +354,41 @@ export const CameraRig: React.FC = () => {
       }
     }
 
-    // 2. Smooth flight animation when switching L0–L3, pressing F (Focus), or CAD views
+    // 2. Continuous real-time 3D distance LOD tracker inside unified L0-L2 world (with hysteresis)
+    const st = useAppStore.getState();
+    if (st.level !== 'L3') {
+      const distFastlet = camera.position.distanceTo(FASTLET_1_CENTER);
+      const distNodeA = camera.position.distanceTo(NODE_A_CENTER);
+      const distControl = camera.position.distanceTo(CONTROL_DECK_CENTER);
+      const cur = st.cameraLodZone;
+      let next: WorldLabelScope = cur;
+
+      if (distControl <= 23.0 && distControl < distNodeA) {
+        next = 'L0';
+      } else if (cur === 'L2') {
+        if (distFastlet > 24.5) {
+          next = distNodeA <= 37.5 ? 'L1' : 'L0';
+        }
+      } else if (cur === 'L1') {
+        if (distFastlet <= 22.0) {
+          next = 'L2';
+        } else if (distNodeA > 39.0) {
+          next = 'L0';
+        }
+      } else {
+        if (distFastlet <= 22.0) {
+          next = 'L2';
+        } else if (distNodeA <= 36.5) {
+          next = 'L1';
+        }
+      }
+
+      if (next !== cur) {
+        st.setCameraLodZone(next);
+      }
+    }
+
+    // 3. Smooth flight animation when switching L0–L3, pressing F (Focus), or CAD views
     if (!animRef.current.active) return;
 
     const alpha = 1 - Math.exp(-5.8 * dt);

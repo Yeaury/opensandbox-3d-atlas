@@ -412,6 +412,7 @@ export const DimmRamRack: React.FC<DimmRamRackProps> = ({
           accentColor={arenaBorderColor}
           highlighted={isHighlighted}
           entityId="podcgroup-reclaimer"
+          scope="deck4"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div

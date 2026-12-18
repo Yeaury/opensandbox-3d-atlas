@@ -2,6 +2,7 @@ import React from 'react';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import type { EntityCategory } from '../../schema/types';
+import type { L3DeckScope } from '../../store/useAppStore';
 import type { ThemeTokens } from '../../theme/tokens';
 import { accentEmissiveProps, anodizedMetalProps, frostedGlassProps } from '../../theme/materials';
 
@@ -10,6 +11,7 @@ export interface GlassDeckV2Props {
   size: [number, number, number];
   deckCode: string;
   deckTitle: string;
+  deckScope?: L3DeckScope;
   accentCategory: EntityCategory;
   tokens: ThemeTokens;
   showLabels: boolean;
@@ -27,6 +29,7 @@ export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
   size,
   deckCode,
   deckTitle,
+  deckScope,
   accentCategory,
   tokens,
   showLabels,
@@ -150,6 +153,7 @@ export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
           position={[-w / 2 - 1.45, h / 2 + 0.06, 0]}
           anchorPosition={[-w / 2, 0, 0]}
           accentColor={cat.primary}
+          scope={deckScope}
           zIndex={8}
         >
           <div

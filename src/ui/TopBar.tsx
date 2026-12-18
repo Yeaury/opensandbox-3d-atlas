@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
+  Check,
+  ChevronDown,
   Compass,
   Crosshair,
   Eye,
@@ -8,6 +10,7 @@ import {
   FolderTree,
   Grid2x2,
   Hand,
+  Layers,
   Maximize2,
   Minimize2,
   Moon,
@@ -20,18 +23,41 @@ import {
 } from 'lucide-react';
 import type { ZoomLevel } from '../schema/types';
 import { getEngineeringViewCamera, getEntityFocusCamera } from '../schema/spatial';
-import { useAppStore } from '../store/useAppStore';
+import {
+  getEffectiveL3DeckScopes,
+  getEffectiveWorldScopes,
+  useAppStore,
+  type L3DeckScope,
+  type LabelMode,
+  type WorldLabelScope,
+} from '../store/useAppStore';
 import { ALL_ENTITIES } from '../data/registry';
 
-const LEVELS: Array<{ id: ZoomLevel; short: string; label: string }> = [
-  { id: 'L0', short: 'L0', label: '集群全景' },
-  { id: 'L1', short: 'L1', label: '宿主机剖面' },
-  { id: 'L2', short: 'L2', label: 'Fastlet 解剖' },
-  { id: 'L3', short: 'L3', label: 'MicroVM 显微' },
+const WORLD_BOOKMARKS: Array<{ id: WorldLabelScope; short: string; label: string; tip: string }> = [
+  { id: 'L0', short: 'L0', label: '集群全景', tip: '平滑飞至 L0 集群全景机位（不改变世界交互与连线，快捷键 1）' },
+  { id: 'L1', short: 'L1', label: '宿主机', tip: '平滑飞至 Worker Node A 宿主机机位（外部连线保持亮显，快捷键 2）' },
+  { id: 'L2', short: 'L2', label: 'Fastlet', tip: '平滑飞至 Fastlet Pod #1 内部机位（快捷键 3）' },
+];
+
+const WORLD_SCOPE_ITEMS: Array<{ id: WorldLabelScope; title: string; sub: string; color: string }> = [
+  { id: 'L0', title: 'L0 控制面与制品', sub: 'OSB · K8s · FastPath · S3 · Node B', color: '#38bdf8' },
+  { id: 'L1', title: 'L1 宿主机与守护进程', sub: 'KVM · XFS · ublk · 5 DaemonSets · 容器 Pod', color: '#818cf8' },
+  { id: 'L2', title: 'L2 Fastlet 内部', sub: 'Core · 水位液柱 · 防火墙金库 · 刀片阵列', color: '#34d399' },
+];
+
+const L3_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
+  { id: 'deck4', title: 'Deck 04 · 用户态与内存', sub: 'sandbox-init · execd · DIMM RAM', color: '#38bdf8' },
+  { id: 'deck3', title: 'Deck 03 · 内核与 VirtIO', sub: 'Guest Kernel · 4 VirtIO PCIe 卡', color: '#34d399' },
+  { id: 'deck2', title: 'Deck 02 · VMM 与安全笼', sub: 'Firecracker · Jailer · VirtIO Balloon', color: '#c084fc' },
+  { id: 'deck1', title: 'Deck 01 · 存储与网络底座', sub: 'OverlayBD · DART · XFS · vmtap0', color: '#f59e0b' },
 ];
 
 export const TopBar: React.FC = () => {
+  const [labelMenuOpen, setLabelMenuOpen] = useState(false);
+  const labelMenuRef = useRef<HTMLDivElement>(null);
+
   const level = useAppStore((s) => s.level);
+  const cameraLodZone = useAppStore((s) => s.cameraLodZone);
   const theme = useAppStore((s) => s.theme);
   const zenMode = useAppStore((s) => s.zenMode);
   const leftPanel = useAppStore((s) => s.leftPanel);
@@ -39,20 +65,82 @@ export const TopBar: React.FC = () => {
   const navMode = useAppStore((s) => s.navMode);
   const handToolActive = useAppStore((s) => s.handToolActive);
   const labelMode = useAppStore((s) => s.labelMode);
+  const labelScopeMode = useAppStore((s) => s.labelScopeMode);
+  const worldLabelScopes = useAppStore((s) => s.worldLabelScopes);
+  const l3DeckScopes = useAppStore((s) => s.l3DeckScopes);
   const xrayMode = useAppStore((s) => s.xrayMode);
   const highDensityVMs = useAppStore((s) => s.highDensityVMs);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
 
   const setLevel = useAppStore((s) => s.setLevel);
+  const resetCamera = useAppStore((s) => s.resetCamera);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const toggleZenMode = useAppStore((s) => s.toggleZenMode);
   const toggleLeftPanel = useAppStore((s) => s.toggleLeftPanel);
   const setMemoryLabOpen = useAppStore((s) => s.setMemoryLabOpen);
   const toggleNavMode = useAppStore((s) => s.toggleNavMode);
   const setHandToolActive = useAppStore((s) => s.setHandToolActive);
-  const cycleLabelMode = useAppStore((s) => s.cycleLabelMode);
+  const setLabelMode = useAppStore((s) => s.setLabelMode);
+  const setLabelScopeMode = useAppStore((s) => s.setLabelScopeMode);
+  const setAllLabelScopes = useAppStore((s) => s.setAllLabelScopes);
+  const toggleWorldLabelScope = useAppStore((s) => s.toggleWorldLabelScope);
+  const toggleL3DeckScope = useAppStore((s) => s.toggleL3DeckScope);
   const setXrayMode = useAppStore((s) => s.setXrayMode);
   const setHighDensityVMs = useAppStore((s) => s.setHighDensityVMs);
+
+  // Close label scope popover on outside click or Escape
+  useEffect(() => {
+    if (!labelMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (labelMenuRef.current && !labelMenuRef.current.contains(e.target as Node)) {
+        setLabelMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLabelMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [labelMenuOpen]);
+
+  const effectiveWorld = getEffectiveWorldScopes({ labelScopeMode, cameraLodZone, worldLabelScopes });
+  const effectiveL3 = getEffectiveL3DeckScopes({ labelScopeMode, l3DeckScopes });
+
+  const allWorldEnabled = effectiveWorld.L0 && effectiveWorld.L1 && effectiveWorld.L2;
+  const allL3Enabled = effectiveL3.deck4 && effectiveL3.deck3 && effectiveL3.deck2 && effectiveL3.deck1;
+  const isAllPresetActive =
+    labelScopeMode === 'custom' && (level === 'L3' ? allL3Enabled : allWorldEnabled);
+
+  const labelButtonSummary = (() => {
+    if (labelMode === 'off') return '标签 · 隐藏';
+    if (labelMode === 'pins') return '标签 · 靶点';
+    if (labelScopeMode === 'focus') return '标签 · 仅焦点';
+    if (labelScopeMode === 'auto') {
+      return level === 'L3' ? '标签 · 全甲板' : `标签 · 自动(${cameraLodZone})`;
+    }
+    if (level === 'L3') {
+      const count = (['deck4', 'deck3', 'deck2', 'deck1'] as L3DeckScope[]).filter((d) => effectiveL3[d]).length;
+      if (count === 4) return '标签 · 全甲板';
+      if (count === 0) return '标签 · 仅焦点';
+      return `标签 · ${count}/4层`;
+    }
+    const activeScopes = (['L0', 'L1', 'L2'] as WorldLabelScope[]).filter((sc) => effectiveWorld[sc]);
+    if (activeScopes.length === 3) return '标签 · 全范围';
+    if (activeScopes.length === 0) return '标签 · 仅焦点';
+    return `标签 · ${activeScopes.join('+')}`;
+  })();
+
+  const handleBookmarkClick = (target: ZoomLevel) => {
+    if (level === target) {
+      resetCamera();
+    } else {
+      setLevel(target);
+    }
+  };
 
   // Zen Mode: 100% unobstructed canvas with a single subtle corner restore pill
   if (zenMode) {
@@ -149,7 +237,7 @@ export const TopBar: React.FC = () => {
           type="button"
           className={`hud-pill ${leftPanel === 'atlas' ? 'active' : ''}`}
           onClick={() => toggleLeftPanel('atlas')}
-          title="展开/收起 25 个全量组件目录"
+          title="展开/收起全量组件目录"
         >
           <FolderTree size={13} />
           <span>组件 ({ALL_ENTITIES.length})</span>
@@ -166,10 +254,10 @@ export const TopBar: React.FC = () => {
         </button>
       </div>
 
-      {/* Center: 4-Level Manual Semantic Zoom Switcher */}
+      {/* Center: Unified 3D World Camera Bookmarks (L0-L2) | Independent L3 Exploded Workbench */}
       <nav
         className="hud-glass"
-        aria-label="语义缩放层级"
+        aria-label="相机机位与显微台"
         style={{
           pointerEvents: 'auto',
           display: 'flex',
@@ -180,15 +268,16 @@ export const TopBar: React.FC = () => {
           flexShrink: 0,
         }}
       >
-        {LEVELS.map((item) => {
-          const active = level === item.id;
+        {WORLD_BOOKMARKS.map((item) => {
+          const active = level !== 'L3' && cameraLodZone === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => setLevel(item.id)}
+              onClick={() => handleBookmarkClick(item.id)}
               className={`hud-pill ${active ? 'active' : ''}`}
               style={{ padding: '5px 10px' }}
+              title={item.tip}
             >
               <span className="mono" style={{ fontWeight: 700, fontSize: 10.5 }}>
                 {item.short}
@@ -197,9 +286,34 @@ export const TopBar: React.FC = () => {
             </button>
           );
         })}
+
+        <div
+          style={{
+            width: 1,
+            height: 16,
+            background: 'var(--border-strong)',
+            margin: '0 3px',
+            opacity: 0.7,
+          }}
+          title="前方为连续大世界机位，右侧为单 VM 独立显微爆炸台"
+        />
+
+        <button
+          type="button"
+          onClick={() => handleBookmarkClick('L3')}
+          className={`hud-pill ${level === 'L3' ? 'active' : ''}`}
+          style={{ padding: '5px 10px' }}
+          title="切换至独立单台 Firecracker MicroVM 四层显微爆炸拆解台 (快捷键 4)"
+        >
+          <Layers size={12.5} />
+          <span className="mono" style={{ fontWeight: 700, fontSize: 10.5 }}>
+            L3
+          </span>
+          <span>MicroVM 显微</span>
+        </button>
       </nav>
 
-      {/* Right: Navigation Mode, Hand Tool, Display & Theme Controls */}
+      {/* Right: Navigation Mode, Hand Tool, Granular Label Scope Control & Theme Controls */}
       <div
         className="hud-glass"
         style={{
@@ -210,6 +324,7 @@ export const TopBar: React.FC = () => {
           padding: 4,
           borderRadius: 12,
           flexShrink: 0,
+          position: 'relative',
         }}
       >
         <button
@@ -238,27 +353,298 @@ export const TopBar: React.FC = () => {
 
         <div style={{ width: 1, height: 16, background: 'var(--border-subtle)', margin: '0 1px' }} />
 
-        <button
-          type="button"
-          className={`hud-pill ${labelMode !== 'off' ? 'active' : ''}`}
-          onClick={cycleLabelMode}
-          title="循环切换 3D 空间标签模式 (L)：全显引出线 → 仅靶点(悬停展开) → 隐藏"
-        >
-          {labelMode === 'full' ? (
-            <Eye size={13} />
-          ) : labelMode === 'pins' ? (
-            <Crosshair size={13} />
-          ) : (
-            <EyeOff size={13} />
+        {/* Granular Label Mode & Scope Popover Trigger */}
+        <div ref={labelMenuRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className={`hud-pill ${labelMode !== 'off' || labelMenuOpen ? 'active' : ''}`}
+            onClick={() => setLabelMenuOpen((open) => !open)}
+            aria-expanded={labelMenuOpen}
+            title="打开 3D 空间标签与分范围开关面板（快捷键 L 快速循环全显/靶点/隐藏）"
+          >
+            {labelMode === 'full' ? (
+              <Eye size={13} />
+            ) : labelMode === 'pins' ? (
+              <Crosshair size={13} />
+            ) : (
+              <EyeOff size={13} />
+            )}
+            <span>{labelButtonSummary}</span>
+            <ChevronDown
+              size={12}
+              style={{
+                opacity: 0.72,
+                transform: labelMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 140ms ease',
+              }}
+            />
+          </button>
+
+          {labelMenuOpen && (
+            <div
+              className="hud-glass"
+              role="dialog"
+              aria-label="标签显示与范围控制"
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 0,
+                width: 268,
+                padding: 11,
+                borderRadius: 12,
+                zIndex: 60,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              {/* 1. Display Mode */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <span>显示形态</span>
+                  <span className="mono" style={{ fontSize: 9.5 }}>
+                    快捷键 L
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+                  {(
+                    [
+                      { id: 'full', label: '引出线' },
+                      { id: 'pins', label: '仅靶点' },
+                      { id: 'off', label: '隐藏' },
+                    ] as Array<{ id: LabelMode; label: string }>
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`hud-pill ${labelMode === m.id ? 'active' : ''}`}
+                      onClick={() => setLabelMode(m.id)}
+                      style={{
+                        justifyContent: 'center',
+                        padding: '5px 6px',
+                        fontSize: 11,
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Scope Presets */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  作用范围预设
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+                  <button
+                    type="button"
+                    className={`hud-pill ${labelScopeMode === 'auto' ? 'active' : ''}`}
+                    onClick={() => setLabelScopeMode('auto')}
+                    style={{
+                      justifyContent: 'center',
+                      padding: '5px 6px',
+                      fontSize: 11,
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    title={
+                      level === 'L3'
+                        ? '默认显示全部 4 层甲板标签'
+                        : '根据镜头在 3D 世界中的实时空间距离自动切换 L0 / L1 / L2 标签范围'
+                    }
+                  >
+                    {level === 'L3' ? '全甲板' : '随镜头自动'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`hud-pill ${isAllPresetActive ? 'active' : ''}`}
+                    onClick={() => setAllLabelScopes(true)}
+                    style={{
+                      justifyContent: 'center',
+                      padding: '5px 6px',
+                      fontSize: 11,
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    title="同时展开全部范围的空间标签"
+                  >
+                    全部展开
+                  </button>
+                  <button
+                    type="button"
+                    className={`hud-pill ${labelScopeMode === 'focus' ? 'active' : ''}`}
+                    onClick={() => setLabelScopeMode('focus')}
+                    style={{
+                      justifyContent: 'center',
+                      padding: '5px 6px',
+                      fontSize: 11,
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    title="仅显示悬停、选中或剧本高亮的组件标签"
+                  >
+                    仅焦点
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Granular Scope Multi-Select Toggles */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  {level === 'L3' ? '按甲板范围自由开关' : '按架构层级自由开关'}
+                </div>
+
+                {level === 'L3'
+                  ? L3_DECK_ITEMS.map((item) => {
+                      const checked = effectiveL3[item.id];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleL3DeckScope(item.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            padding: '6px 8px',
+                            borderRadius: 8,
+                            textAlign: 'left',
+                            background: checked ? 'var(--bg-elevated)' : 'transparent',
+                            border: `1px solid ${checked ? 'var(--border-strong)' : 'var(--border-subtle)'}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 15,
+                              height: 15,
+                              borderRadius: 4,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              background: checked ? item.color : 'transparent',
+                              border: `1.5px solid ${checked ? item.color : 'var(--text-muted)'}`,
+                              color: '#060a13',
+                            }}
+                          >
+                            {checked && <Check size={10.5} strokeWidth={3} />}
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 11.5, fontWeight: 650, color: 'var(--text-primary)' }}>
+                              {item.title}
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{item.sub}</div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  : WORLD_SCOPE_ITEMS.map((item) => {
+                      const checked = effectiveWorld[item.id];
+                      const isLiveZone = labelScopeMode === 'auto' && cameraLodZone === item.id;
+                      const isPreviewZone =
+                        labelScopeMode === 'auto' && cameraLodZone === 'L1' && item.id === 'L2';
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleWorldLabelScope(item.id)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            padding: '6px 8px',
+                            borderRadius: 8,
+                            textAlign: 'left',
+                            background: checked ? 'var(--bg-elevated)' : 'transparent',
+                            border: `1px solid ${checked ? 'var(--border-strong)' : 'var(--border-subtle)'}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 15,
+                              height: 15,
+                              borderRadius: 4,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              background: checked ? item.color : 'transparent',
+                              border: `1.5px solid ${checked ? item.color : 'var(--text-muted)'}`,
+                              color: '#060a13',
+                            }}
+                          >
+                            {checked && <Check size={10.5} strokeWidth={3} />}
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 4,
+                              }}
+                            >
+                              <span style={{ fontSize: 11.5, fontWeight: 650, color: 'var(--text-primary)' }}>
+                                {item.title}
+                              </span>
+                              {isLiveZone && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    fontSize: 9,
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    background: 'var(--accent-soft)',
+                                    color: 'var(--accent)',
+                                  }}
+                                >
+                                  当前镜头
+                                </span>
+                              )}
+                              {isPreviewZone && (
+                                <span
+                                  className="mono"
+                                  style={{
+                                    fontSize: 9,
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    background: 'var(--bg-hover)',
+                                    color: 'var(--text-secondary)',
+                                  }}
+                                >
+                                  舱内靶点
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{item.sub}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+              </div>
+
+              <div
+                style={{
+                  fontSize: 10,
+                  lineHeight: 1.45,
+                  color: 'var(--text-muted)',
+                  borderTop: '1px solid var(--border-subtle)',
+                  paddingTop: 7,
+                }}
+              >
+                悬停、选中或剧本高亮的组件始终保底显示标签与引出线；切换机位不会重置自定义勾选。
+              </div>
+            </div>
           )}
-          <span>
-            {labelMode === 'full'
-              ? '标签 · 全显'
-              : labelMode === 'pins'
-                ? '标签 · 靶点'
-                : '标签 · 隐藏'}
-          </span>
-        </button>
+        </div>
 
         <button
           type="button"
@@ -269,7 +655,7 @@ export const TopBar: React.FC = () => {
           <Scan size={13} />
         </button>
 
-        {level === 'L2' && (
+        {level !== 'L3' && (cameraLodZone === 'L1' || cameraLodZone === 'L2' || level === 'L2') && (
           <button
             type="button"
             className={`hud-pill ${highDensityVMs ? 'active' : ''}`}
@@ -311,6 +697,7 @@ export const TopBar: React.FC = () => {
 export const ViewportControls: React.FC = () => {
   const zenMode = useAppStore((s) => s.zenMode);
   const level = useAppStore((s) => s.level);
+  const cameraLodZone = useAppStore((s) => s.cameraLodZone);
   const navMode = useAppStore((s) => s.navMode);
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
@@ -320,8 +707,10 @@ export const ViewportControls: React.FC = () => {
 
   if (zenMode) return null;
 
+  const activeZone: ZoomLevel = level === 'L3' ? 'L3' : cameraLodZone;
+
   const snapView = (view: 'top' | 'front' | 'side') => {
-    const cam = getEngineeringViewCamera(view, level);
+    const cam = getEngineeringViewCamera(view, activeZone);
     flyTo(cam.position, cam.target);
   };
 
@@ -330,7 +719,7 @@ export const ViewportControls: React.FC = () => {
       resetCamera();
       return;
     }
-    const cam = getEntityFocusCamera(selectedEntityId, level);
+    const cam = getEntityFocusCamera(selectedEntityId, activeZone);
     flyTo(cam.position, cam.target);
   };
 

@@ -6,7 +6,7 @@ import { SpatialTag } from './SpatialTag';
 import type { EntityCategory } from '../schema/types';
 import { THEME_TOKENS, type ThemeTokens } from '../theme/tokens';
 import { accentEmissiveProps, anodizedMetalProps } from '../theme/materials';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, type TagScope } from '../store/useAppStore';
 
 export interface BaseModelProps {
   id: string;
@@ -17,6 +17,8 @@ export interface BaseModelProps {
   subtitle?: string;
   badgeText?: string;
   labelVisible?: boolean;
+  /** Optional scope(s) controlling range-based label visibility */
+  labelScope?: TagScope | TagScope[];
   compactLabel?: boolean;
   labelOffset?: [number, number, number];
   /** Optional custom local 3D surface pin anchor on the hardware body (defaults to center-top of body) */
@@ -135,6 +137,7 @@ export const ArchShell: React.FC<ArchShellProps> = ({
   subtitle,
   badgeText,
   labelVisible = true,
+  labelScope,
   compactLabel = false,
   labelOffset,
   pinOffset,
@@ -223,13 +226,14 @@ export const ArchShell: React.FC<ArchShellProps> = ({
       {typeof children === 'function' ? children(state) : children}
 
       {/* Crisp 1:1 native-pixel floating spatial chip with CAD surface pin + leader line */}
-      {showLabels && labelVisible && !dimmed && (
+      {showLabels && labelVisible && (
         <SpatialTag
           position={tagPos}
           anchorPosition={pinPos}
           accentColor={accentCol}
           highlighted={isHighlighted}
           entityId={id}
+          scope={labelScope}
           visible
           zIndex={isHighlighted ? 20 : 12}
         >

@@ -273,6 +273,7 @@ export const OverlaybdWaferStack: React.FC<OverlaybdWaferStackProps> = ({
           accentColor={hasDirtyHighlight ? tokens.status.dirty : storageCat.primary}
           highlighted={isHighlighted || hasDirtyHighlight}
           entityId="overlaybd-ublkd"
+          scope="deck1"
           zIndex={13}
         >
           <div

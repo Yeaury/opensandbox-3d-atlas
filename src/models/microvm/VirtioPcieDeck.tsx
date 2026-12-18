@@ -453,6 +453,7 @@ export const VirtioPcieDeck: React.FC<VirtioPcieDeckProps> = ({
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="guest-kernel-virtio"
+          scope="deck3"
           zIndex={isHighlighted ? 20 : 12}
         >
           <div
@@ -518,6 +519,7 @@ export const VirtioPcieDeck: React.FC<VirtioPcieDeckProps> = ({
               accentColor={chipColor}
               highlighted={isHot || isHighlighted}
               entityId="guest-kernel-virtio"
+              scope="deck3"
               zIndex={11}
             >
               <div

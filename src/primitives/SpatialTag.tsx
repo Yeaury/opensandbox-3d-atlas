@@ -2,7 +2,14 @@ import React, { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { THEME_TOKENS } from '../theme/tokens';
-import { useAppStore } from '../store/useAppStore';
+import {
+  getEffectiveL3DeckScopes,
+  getEffectiveWorldScopes,
+  useAppStore,
+  type L3DeckScope,
+  type TagScope,
+  type WorldLabelScope,
+} from '../store/useAppStore';
 
 interface RegisteredTag {
   id: string;
@@ -12,6 +19,7 @@ interface RegisteredTag {
   highlighted: boolean;
   entityId?: string;
   noLeader: boolean;
+  scopes: TagScope[] | null;
   content: React.ReactNode;
 }
 
@@ -69,6 +77,8 @@ export interface SpatialTagProps {
   highlighted?: boolean;
   /** Optional entity ID enabling interactive hover/click directly on the surface pin dot */
   entityId?: string;
+  /** Optional scope(s) for granular range filtering (L0/L1/L2 in unified world, deck1..deck4 in L3) */
+  scope?: TagScope | TagScope[];
   /** Omit leader line & pin dot (for section header banners) */
   noLeader?: boolean;
   visible?: boolean;
@@ -82,6 +92,7 @@ export const SpatialTag: React.FC<SpatialTagProps> = ({
   accentColor,
   highlighted = false,
   entityId,
+  scope,
   noLeader = false,
   visible = true,
   zIndex = 12,
@@ -90,6 +101,7 @@ export const SpatialTag: React.FC<SpatialTagProps> = ({
   const id = useId();
   const labelAnchorRef = useRef<THREE.Group>(null);
   const pinAnchorRef = useRef<THREE.Group>(null);
+  const scopeKey = Array.isArray(scope) ? scope.join(',') : (scope ?? '');
 
   useEffect(() => {
     const lGrp = labelAnchorRef.current;
@@ -107,6 +119,7 @@ export const SpatialTag: React.FC<SpatialTagProps> = ({
       if (tagMap.delete(id)) scheduleEmit();
       return;
     }
+    const scopes = scopeKey ? (scopeKey.split(',') as TagScope[]) : null;
     tagMap.set(id, {
       id,
       zIndex,
@@ -115,10 +128,11 @@ export const SpatialTag: React.FC<SpatialTagProps> = ({
       highlighted,
       entityId,
       noLeader,
+      scopes,
       content: children,
     });
     scheduleEmit();
-  }, [id, visible, zIndex, accentColor, highlighted, entityId, noLeader, children]);
+  }, [id, visible, zIndex, accentColor, highlighted, entityId, noLeader, scopeKey, children]);
 
   useEffect(() => {
     return () => {
@@ -152,6 +166,8 @@ interface ProjectedItem {
   opacity: number;
   isActive: boolean;
   showCard: boolean;
+  showPin: boolean;
+  interactivePin: boolean;
 }
 
 /**
@@ -254,8 +270,20 @@ export const SpatialTagProjector: React.FC = () => {
 
   useFrame(() => {
     const state = useAppStore.getState();
-    const { labelMode, theme, hoveredEntityId, selectedEntityId, zenMode } = state;
+    const {
+      level,
+      labelMode,
+      labelScopeMode,
+      cameraLodZone,
+      theme,
+      hoveredEntityId,
+      selectedEntityId,
+      zenMode,
+    } = state;
     if (labelMode === 'off') return;
+
+    const effectiveWorld = getEffectiveWorldScopes(state);
+    const effectiveL3 = getEffectiveL3DeckScopes(state);
 
     const isDark = theme === 'dark';
     const tokens = THEME_TOKENS[theme];
@@ -268,7 +296,7 @@ export const SpatialTagProjector: React.FC = () => {
     const hiddenIds: string[] = [];
     let anyCardHighlighted = false;
 
-    // Pass 1 (READ-ONLY DOM): project label + surface pin anchors and measure boxes
+    // Pass 1 (READ-ONLY DOM): filter by scope, project label + surface pin anchors, and measure boxes
     for (const [id, tag] of tagMap.entries()) {
       const el = domNodeMap.get(id);
       const labelAnchor = labelAnchorMap.get(id);
@@ -276,6 +304,40 @@ export const SpatialTagProjector: React.FC = () => {
       if (!el) continue;
 
       if (!tag.visible || !labelAnchor || !pinAnchor) {
+        hiddenIds.push(id);
+        continue;
+      }
+
+      const isEntityFocused = Boolean(
+        tag.entityId && (tag.entityId === hoveredEntityId || tag.entityId === selectedEntityId),
+      );
+      const isActive = tag.highlighted || isEntityFocused;
+
+      let inScope = false;
+      if (!tag.scopes) {
+        inScope = labelScopeMode !== 'focus';
+      } else if (level === 'L3') {
+        inScope = tag.scopes.some(
+          (sc) => (sc === 'deck1' || sc === 'deck2' || sc === 'deck3' || sc === 'deck4') && effectiveL3[sc as L3DeckScope],
+        );
+      } else {
+        inScope = tag.scopes.some(
+          (sc) => (sc === 'L0' || sc === 'L1' || sc === 'L2') && effectiveWorld[sc as WorldLabelScope],
+        );
+      }
+
+      // In L1 camera zone under 'auto' scope, expose subtle interactive CAD preview pins on visible L2 interior hardware
+      // so users immediately see Fastlet modules are inspectable on hover/click without crowding L1 cards
+      const isPreviewPin =
+        !inScope &&
+        level !== 'L3' &&
+        labelScopeMode === 'auto' &&
+        cameraLodZone === 'L1' &&
+        Boolean(tag.scopes?.includes('L2') && !tag.scopes.includes('L1')) &&
+        Boolean(tag.entityId) &&
+        !tag.noLeader;
+
+      if (!inScope && !isPreviewPin && !isActive) {
         hiddenIds.push(id);
         continue;
       }
@@ -310,11 +372,9 @@ export const SpatialTagProjector: React.FC = () => {
         pinY >= 40 &&
         pinY <= size.height - 14;
 
-      const isEntityFocused = Boolean(
-        tag.entityId && (tag.entityId === hoveredEntityId || tag.entityId === selectedEntityId),
-      );
-      const isActive = tag.highlighted || isEntityFocused;
-      const showCard = labelMode === 'full' || isActive;
+      const showCard = (labelMode === 'full' && inScope) || isActive;
+      const showPin = pinValid && (inScope || isPreviewPin || isActive);
+      const interactivePin = Boolean(tag.entityId && (labelMode === 'pins' || isPreviewPin));
 
       if (showCard && isActive) {
         anyCardHighlighted = true;
@@ -331,7 +391,7 @@ export const SpatialTagProjector: React.FC = () => {
       const topOvershoot = Math.max(0, minY - rawY);
       const opacity = topOvershoot > 44 ? 0 : topOvershoot > 18 ? 1 - (topOvershoot - 18) / 26 : 1;
 
-      if (opacity <= 0.02 && !pinValid) {
+      if (opacity <= 0.02 && !showPin) {
         hiddenIds.push(id);
         continue;
       }
@@ -352,6 +412,8 @@ export const SpatialTagProjector: React.FC = () => {
         opacity,
         isActive,
         showCard: showCard && opacity > 0.02,
+        showPin,
+        interactivePin,
       });
     }
 
@@ -360,9 +422,9 @@ export const SpatialTagProjector: React.FC = () => {
     if (visibleCards.length > 1) {
       visibleCards.sort((a, b) => a.y - b.y || a.depth - b.depth);
       const padX = 8;
-      const padY = 7;
+      const padY = 6;
 
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 5; pass++) {
         for (let i = 0; i < visibleCards.length; i++) {
           const a = visibleCards[i];
           for (let j = i + 1; j < visibleCards.length; j++) {
@@ -389,7 +451,7 @@ export const SpatialTagProjector: React.FC = () => {
       }
     }
 
-    // Pass 3 (WRITE-ONLY DOM & SVG): hide offscreen items & apply synced transforms + CAD leader lines
+    // Pass 3 (WRITE-ONLY DOM & SVG): hide offscreen / out-of-scope items & apply synced transforms + CAD leader lines
     for (const id of hiddenIds) {
       const el = domNodeMap.get(id);
       if (el) el.style.opacity = '0';
@@ -404,7 +466,7 @@ export const SpatialTagProjector: React.FC = () => {
     }
 
     for (const item of projectedItems) {
-      const { id, tag, el, x, y, w, h, pinX, pinY, pinValid, opacity, isActive, showCard } = item;
+      const { id, tag, el, x, y, w, h, pinX, pinY, showPin, interactivePin, opacity, isActive, showCard } = item;
       const accent = tag.accentColor ?? defaultAccent;
 
       // Update floating label card
@@ -421,7 +483,7 @@ export const SpatialTagProjector: React.FC = () => {
       const haloEl = svgPinHaloMap.get(id);
       const hitEl = svgPinHitMap.get(id);
 
-      if (!pinValid) {
+      if (!showPin) {
         if (pathEl) pathEl.style.opacity = '0';
         if (dotEl) dotEl.style.opacity = '0';
         if (haloEl) haloEl.style.opacity = '0';
@@ -436,13 +498,13 @@ export const SpatialTagProjector: React.FC = () => {
       if (dotEl) {
         dotEl.setAttribute('cx', rx);
         dotEl.setAttribute('cy', ry);
-        dotEl.setAttribute('r', isActive ? '4.2' : labelMode === 'pins' ? '4.0' : '3.1');
+        dotEl.setAttribute('r', isActive ? '4.2' : interactivePin ? '3.9' : '3.1');
         dotEl.setAttribute('fill', accent);
         dotEl.setAttribute('stroke', pinStrokeBg);
         dotEl.setAttribute('stroke-width', isActive ? '1.8' : '1.4');
         dotEl.style.opacity = isActive
           ? '1'
-          : labelMode === 'pins'
+          : interactivePin
             ? '0.92'
             : anyCardHighlighted
               ? '0.45'
@@ -451,7 +513,7 @@ export const SpatialTagProjector: React.FC = () => {
                 : '0.92';
       }
 
-      // Subtle CAD ring halo around pin when highlighted or in 'pins' mode
+      // Subtle CAD ring halo around pin when highlighted or interactive pin
       if (haloEl) {
         haloEl.setAttribute('cx', rx);
         haloEl.setAttribute('cy', ry);
@@ -461,16 +523,16 @@ export const SpatialTagProjector: React.FC = () => {
           ? isDark
             ? '0.72'
             : '0.58'
-          : labelMode === 'pins'
+          : interactivePin
             ? isDark
-              ? '0.35'
-              : '0.3'
+              ? '0.38'
+              : '0.32'
             : '0';
       }
 
-      // Interactive invisible hit target over surface pin (active in 'pins' mode when entityId is bound)
+      // Interactive invisible hit target over surface pin (active in 'pins' mode or L1->L2 preview pins)
       if (hitEl) {
-        if (labelMode === 'pins' && tag.entityId) {
+        if (interactivePin) {
           hitEl.style.display = 'inline';
           hitEl.setAttribute('cx', rx);
           hitEl.setAttribute('cy', ry);
