@@ -91,7 +91,7 @@
         {
           "repo": "fast-sandbox",
           "path": "internal/controlplane/placement/registry.go",
-          "symbol": "Registry",
+          "symbol": "InMemoryRegistry",
           "note": "内存态 Fastlet 拓扑注册表、Top-K 排序、本地预留、节点故障冷却与亲和调度"
         },
         {
@@ -114,7 +114,7 @@
         },
         {
           "repo": "fast-sandbox",
-          "path": "internal/controlplane/assignment/annotations.go",
+          "path": "internal/controlplane/assignment/assignment_annotation.go",
           "symbol": "AnnotationAssignment",
           "note": "Sandbox 权威持久化分配信封、PauseFence 与亲和注解编解码"
         },
@@ -128,7 +128,7 @@
       "proposals": [
         "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path (implemented)",
         "FSEP-0003: Fastlet Control Authentication (accepted)",
-        "FSEP-0005: CPU and Memory Overrides for Rootfs-Only Sandbox Creation (draft)",
+        "FSEP-0005: CPU and Memory Overrides for Rootfs-Only Sandbox Creation (doc: draft, implemented in main)",
         "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints (implemented)"
       ]
     },
@@ -294,7 +294,7 @@
         },
         {
           "label": "RootfsOnly 元数据上限",
-          "value": "manifest.json <= 1MiB / OCI config <= 8MiB (vault <= 4MiB, policy <= 1MiB)"
+          "value": "manifest.json <= 1MiB / OCI config <= 8MiB (vault.json <= 4MiB 持久化/OCI stateFile 上限；Egress HTTP 请求体上限 1MiB)"
         },
         {
           "label": "默认模板资源规格",
@@ -395,6 +395,54 @@
         "FSEP-0004: Chunked Snapshot Transfer (draft)",
         "FSEP-0007: Local Consumption and Affinity Scheduling for Publishing Snapshots and Checkpoints (implemented)"
       ]
+    },
+    {
+      "id": "fsb-sandbox-proxy",
+      "title": "FSB Sandbox Proxy",
+      "subtitle": "Cluster-Level Multi-Active Data Plane Gateway (CENTRAL_PROXY :8080)",
+      "layer": "L0",
+      "category": "dataplane",
+      "summary": "Fast Sandbox 集群级多活透明数据面网关（`cmd/sandbox-proxy`，监听 `:8080`），承接 `CENTRAL_PROXY` 路由模式下的入站流式转发（与 `DIRECT_FASTLET_PROXY` 直连模式并列）。基于 Pod Informer 维护无锁路由索引，验签短生命周期 Ed25519 路由凭据并透传至目标 Fastlet Proxy（`:5780`）。",
+      "mechanisms": [
+        "双路由模式分工：FastPath `ResolveEndpoint` 按集群部署形态返回 `CENTRAL_PROXY`（经由集群 `sandbox-proxy:8080` 二跳路由）或 `DIRECT_FASTLET_PROXY`（上游网关直连目标 Fastlet Pod `:5780`），隔离集群内 Pod IP 拓扑。",
+        "Informer 索引与读后一致性回退（`KubernetesResolver.ResolveFresh`）：监听 `app=sandbox-fastlet` Pod 维护 `sync.Map` 路由索引；当新创建沙箱遭遇 Watch 滞后或代际失配时，自动触发一次直连 API Server 刷新并二次验签，兼顾零稳态 API 压力与创建后立即可达。",
+        "Ed25519 路由凭据校验与零缓冲透传：`Proxy.ServeHTTP` 校验 `X-Fast-Sandbox-Route-Credential` 全部 9 个围栏声明，配置 `FlushInterval: -1`、`DisableCompression=true`、`ForceAttemptHTTP2=false` 零缓冲转发 HTTP/SSE/WebSocket 长流。"
+      ],
+      "metrics": [
+        {
+          "label": "监听与指标端口",
+          "value": ":8080 (ReadHeader=10s, Idle=5m) / Metrics :9094"
+        },
+        {
+          "label": "上游连接池",
+          "value": "MaxIdle=512 / PerHost=64 / IdleTimeout=90s"
+        },
+        {
+          "label": "支持路由模式",
+          "value": "CENTRAL_PROXY (via :8080) vs DIRECT_FASTLET_PROXY (direct :5780)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandbox-proxy/main.go",
+          "symbol": "registerInformers",
+          "note": "Sandbox Proxy 入口及 Sandbox / Fastlet Pod watch 缓存初始化"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/sandboxproxy/proxy.go",
+          "symbol": "Proxy.ServeHTTP",
+          "note": "集群级多活 Sandbox Proxy 验签、缓存滞后重试与透传转发"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/sandboxproxy/router.go",
+          "symbol": "KubernetesResolver.ResolveFresh",
+          "note": "基于 informer sync.Map 的路由索引与直连 API Server 一致性回退解析器"
+        }
+      ],
+      "proposals": []
     }
   ],
   "connections": [

@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { getConnectionsForEntity, getEntityById } from '../data/registry';
-import { getEntityFocusCamera } from '../schema/spatial';
+import { getEntityFocusCamera, hasAnchorInLevel } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 
@@ -108,21 +108,21 @@ export const InspectorDrawer: React.FC = () => {
         {/* Summary */}
         <p style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--text-secondary)' }}>{entity.summary}</p>
 
-        {/* Quick Level Jump & Pivot Focus */}
+        {/* E-04 fix: Focus (F) stays on current level when entity exists here, matching keyboard F */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button
             type="button"
             className="hud-pill active"
             style={{ fontSize: 11.5 }}
             onClick={() => {
-              const targetLevel = entity.layer;
+              const targetLevel = hasAnchorInLevel(entity.id, level) ? level : entity.layer;
               if (level !== targetLevel) {
                 setLevel(targetLevel);
               }
               const cam = getEntityFocusCamera(entity.id, targetLevel);
               window.setTimeout(() => flyTo(cam.position, cam.target), level !== targetLevel ? 35 : 0);
             }}
-            title="以该模块为中心定焦环视 (F)"
+            title="以该模块为中心定焦环视 (F)，若当前层已包含该模块则保持当前层级"
           >
             <Crosshair size={13} />
             <span>定焦环视 (F)</span>

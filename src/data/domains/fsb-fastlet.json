@@ -17,36 +17,164 @@
         "快照与检查点两阶段执行及本地消费（FSEP-0007）：CreateSnapshot 先锁外调用 CheckSnapshot，再注册单次 snapshotTask 并在独立 worker（超时 30m）中执行捕获与上传；仅 Pending/Creating（暂停窗口）与 recoveringLiveSource 对同 Sandbox 互斥，OnPublishing(LocalConsumable=true) 立即填充不可变 ManifestRef/ArtifactDigest 并关闭 consumableCh 释放同步调用方（Checkpoint 类型同步取消 30m 捕获超时，重启时 RecoverPublishingTasks 在 runtime.Recover 之前重建本地 pin 与续传任务）。",
         "暂停实例快速释放与后台 Reaper（reaper.go）：DeleteSandbox 携带 ReleasePaused=true 时，tryReleasePausedSync 同步完成严格 Action 退役确认、摘除代理路由、调用 AsyncReaper.StopAndMarkReaping 停 VMM 并释放准入容量，随后将磁盘/网络资源回收转交后台 runBackgroundReaper（4 次尝试 × 30s = 120s，退避 100ms/250ms/500ms，覆盖 90s ublk/janitor 滚动重启窗口）；同 UID 立即 Resume 通过 awaitSameUIDReaper 串行化，满载等槽位最多等待 2s。",
         "启动恢复与节点健康围栏：Recover 按序执行 capability probe -> RecoverPublishingTasks -> runtime.Recover(retireOwner) -> reconcileRecoveredMemoryReclaim -> recoverProxyRoutes -> rebuildResourceCommitments，全部就绪后才开放准入；RunNodeRuntimeHealthMonitor 每 1s（超时 2s）探活节点依赖，故障时仅围栏新非固定创建而不影响存量 VM 与 LocalOnly 恢复。",
-        "Infra 制品内容寻址与镜像缓存保护：infra.Manager 离线校验并暂存不可变 Infra Plan 与 sandbox-init（ArtifactStore 支持防路径/软硬链逃逸的 tar 解压，单制品上限 512 MiB）；cache.Tracker 通过进程级 CacheEpoch 与自增 Revision 维护上限 4096 的规范化镜像清单，ProtectionIndex 以 PoolWarm/ActiveSandbox/InfraArtifact/HotImage（删除或失败后热保护 1h）保护驱逐边界；diagnostics.go 维护最多 1024 个 Sandbox × 128 条事件的有界诊断环。"
+        "Infra 制品内容寻址与镜像缓存保护：infra.Manager 离线校验并暂存不可变 Infra Plan 与 sandbox-init（ArtifactStore 支持防路径/软硬链逃逸的 tar 解压，单制品上限 512 MiB）；cache.Tracker 通过进程级 CacheEpoch 与自增 Revision 维护上限 4096 的规范化镜像清单，ProtectionIndex 以 PoolWarm/ActiveSandbox/InfraArtifact/HotImage（删除或失败后热保护 1h）保护驱逐边界；diagnostics.go 维护最多 1024 个 Sandbox × 128 条事件的有界诊断环。",
+        "Sandbox Actions 框架与近尾端初始化（internal/fastlet/action，OSEP-0035）：action.Manager 通过 HTTPCaller 与 OSExecRunner 编排 Shared Egress 策略/凭据中继、状态导入导出（ExportVault/ImportVault/ExportPolicy/ImportPolicy）及钩子化近尾端运行时初始化，FastPath 下发的 sensitive_input 仅通过内存与临时文件注入而不落盘 etcd。"
       ],
       "metrics": [
-        { "label": "Fastlet Control Port", "value": ":5758 (HTTP+JSON, ReadHeaderTimeout=10s, Shutdown=5s)" },
-        { "label": "JWT Verdict Cache & JWKS Refresh", "value": "Positive=1m, Negative=5s, Max=8192, Unknown-KID RL=30s" },
-        { "label": "Internal Lifecycle Phases", "value": "21 Fastlet-local phases (states.go)" },
-        { "label": "Async Boot Worker Poll / Fail Limit", "value": "300ms -> 5s backoff, failLimit=3, bootTimeout=5m" },
-        { "label": "Snapshot Worker & Pin Ack TTL", "value": "WorkerTimeout=30m, PostPublishAckTTL=10m, ShutdownGrace=5s" },
-        { "label": "Background Reaper Retry Budget", "value": "4 attempts x 30s (120s), backoff 100/250/500ms, slotWait=2s" },
-        { "label": "Cache Inventory & Infra Limit", "value": "MaxInventory=4096, HotProtect=1h, MaxArtifact=512MiB" },
-        { "label": "Diagnostics Ring & Node Probe", "value": "1024 sandboxes x 128 events, NodeHealthInterval=1s" }
+        {
+          "label": "Fastlet Control Port",
+          "value": ":5758 (HTTP+JSON, ReadHeaderTimeout=10s, Shutdown=5s)"
+        },
+        {
+          "label": "JWT Verdict Cache & JWKS Refresh",
+          "value": "Positive=1m, Negative=5s, Max=8192, Unknown-KID RL=30s"
+        },
+        {
+          "label": "Internal Lifecycle Phases",
+          "value": "21 Fastlet-local phases (states.go)"
+        },
+        {
+          "label": "Async Boot Worker Poll / Fail Limit",
+          "value": "300ms -> 5s backoff, failLimit=3, bootTimeout=5m"
+        },
+        {
+          "label": "Snapshot Worker & Pin Ack TTL",
+          "value": "WorkerTimeout=30m, PostPublishAckTTL=10m, ShutdownGrace=5s"
+        },
+        {
+          "label": "Background Reaper Retry Budget",
+          "value": "4 attempts x 30s (120s), backoff 100/250/500ms, slotWait=2s"
+        },
+        {
+          "label": "Cache Inventory & Infra Limit",
+          "value": "MaxInventory=4096, HotProtect=1h, MaxArtifact=512MiB"
+        },
+        {
+          "label": "Diagnostics Ring & Node Probe",
+          "value": "1024 sandboxes x 128 events, NodeHealthInterval=1s"
+        }
       ],
       "sourceAnchors": [
-        { "repo": "fast-sandbox", "path": "cmd/fastlet/main.go", "symbol": "runWithDeps", "note": "Fastlet 进程组装根，按 LIFO cleanupStack 编排 cgroup、网络、Infra、后端与后台循环" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/server/rpc_server.go", "symbol": "FastletServer.Handler", "note": "注册 /api/v2/fastlet/* 控制端点并串联 Tracing 与 fastletauth.Middleware" },
-        { "repo": "fast-sandbox", "path": "internal/fastletauth/authenticator.go", "symbol": "Authenticator.Authenticate", "note": "本地 OIDC JWKS 验签（RS256/ES256）、ServiceAccount 白名单与有界判定缓存" },
-        { "repo": "fast-sandbox", "path": "internal/fastletauth/middleware.go", "symbol": "Middleware", "note": "强制控制面鉴权中间件与 401/403/503 机器可读错误包映射" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/manager.go", "symbol": "SandboxManager", "note": "核心管理器结构、异步删除、终端故障持久化与节点健康巡检" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/admission.go", "symbol": "SandboxManager.CreateSandbox", "note": "原子准入预留、代际围栏校验、启动恢复与 Drain 门禁" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/states.go", "symbol": "runtimeCreatedPhase", "note": "21 个 Fastlet 本地生命周期阶段定义与存活恢复阶段判定" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/resource_commitment.go", "symbol": "resourceCommitmentLedger", "note": "ResourceAware 静态 CPU/Memory 承诺账本与终端态释放逻辑" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/boot_lifecycle.go", "symbol": "SandboxManager.runImageBootWorker", "note": "冷镜像与检查点异步交付停泊与后台轮询拉起状态机" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/snapshot.go", "symbol": "SandboxManager.CreateSnapshot", "note": "快照准入、暂停窗口互斥、OnPublishing 本地消费与关机保留" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/reaper.go", "symbol": "SandboxManager.tryReleasePausedSync", "note": "Checkpoint 暂停实例同步释放容量与后台重试回收机制" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/actions.go", "symbol": "SandboxManager.ReconcileBindings", "note": "Sandbox Actions 绑定协调、早期网络钩子与 FailSandbox 终端回收" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/diagnostics.go", "symbol": "SandboxManager.waitUntilSandboxReady", "note": "Fastlet 本地 READY 汇聚屏障与有界诊断事件环" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/infra/manager.go", "symbol": "Manager.Prepare", "note": "不可变 Infra Plan 预拉取、映射解析与 sandbox-init 导库" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/infra/store.go", "symbol": "ArtifactStore.StageTree", "note": "内容寻址制品库与防路径/符号链接逃逸的安全 tar 解包" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/cache/tracker.go", "symbol": "Tracker.Snapshot", "note": "基于 Epoch/Revision 游标的增量/全量镜像缓存清单协议" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/cache/protection.go", "symbol": "ProtectionIndex.PlanEviction", "note": "按 Warm/Active/Infra/Hot 四类保护策略计算可驱逐镜像集合" }
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fastlet/main.go",
+          "symbol": "runWithDeps",
+          "note": "Fastlet 进程组装根，按 LIFO cleanupStack 编排 cgroup、网络、Infra、后端与后台循环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/server/rpc_server.go",
+          "symbol": "FastletServer.Handler",
+          "note": "注册 /api/v2/fastlet/* 控制端点并串联 Tracing 与 fastletauth.Middleware"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastletauth/authenticator.go",
+          "symbol": "Authenticator.Authenticate",
+          "note": "本地 OIDC JWKS 验签（RS256/ES256）、ServiceAccount 白名单与有界判定缓存"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastletauth/middleware.go",
+          "symbol": "Middleware",
+          "note": "强制控制面鉴权中间件与 401/403/503 机器可读错误包映射"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/manager.go",
+          "symbol": "SandboxManager",
+          "note": "核心管理器结构、异步删除、终端故障持久化与节点健康巡检"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/admission.go",
+          "symbol": "SandboxManager.CreateSandbox",
+          "note": "原子准入预留、代际围栏校验、启动恢复与 Drain 门禁"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/states.go",
+          "symbol": "runtimeCreatedPhase",
+          "note": "21 个 Fastlet 本地生命周期阶段定义与存活恢复阶段判定"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/resource_commitment.go",
+          "symbol": "resourceCommitmentLedger",
+          "note": "ResourceAware 静态 CPU/Memory 承诺账本与终端态释放逻辑"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/boot_lifecycle.go",
+          "symbol": "SandboxManager.runImageBootWorker",
+          "note": "冷镜像与检查点异步交付停泊与后台轮询拉起状态机"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/snapshot.go",
+          "symbol": "SandboxManager.CreateSnapshot",
+          "note": "快照准入、暂停窗口互斥、OnPublishing 本地消费与关机保留"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/reaper.go",
+          "symbol": "SandboxManager.tryReleasePausedSync",
+          "note": "Checkpoint 暂停实例同步释放容量与后台重试回收机制"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/actions.go",
+          "symbol": "SandboxManager.ReconcileBindings",
+          "note": "Sandbox Actions 绑定协调、早期网络钩子与 FailSandbox 终端回收"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/diagnostics.go",
+          "symbol": "SandboxManager.waitUntilSandboxReady",
+          "note": "Fastlet 本地 READY 汇聚屏障与有界诊断事件环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/infra/manager.go",
+          "symbol": "Manager.Prepare",
+          "note": "不可变 Infra Plan 预拉取、映射解析与 sandbox-init 导库"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/infra/store.go",
+          "symbol": "ArtifactStore.StageTree",
+          "note": "内容寻址制品库与防路径/符号链接逃逸的安全 tar 解包"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/cache/tracker.go",
+          "symbol": "Tracker.Snapshot",
+          "note": "基于 Epoch/Revision 游标的增量/全量镜像缓存清单协议"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/cache/protection.go",
+          "symbol": "ProtectionIndex.PlanEviction",
+          "note": "按 Warm/Active/Infra/Hot 四类保护策略计算可驱逐镜像集合"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/action/manager.go",
+          "symbol": "Manager.Reconcile",
+          "note": "Fastlet Sandbox Actions 协调器、钩子驱动与中继调用管理"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/action/exec.go",
+          "symbol": "OSExecRunner.Run",
+          "note": "OSEP-0035 近尾端初始化 exec ActionHandler 与内存敏感输入执行器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/action/vault_transfer.go",
+          "symbol": "Manager.ExportVault",
+          "note": "快照与迁移期间的 Shared Egress Credential Vault 与策略状态导入导出"
+        }
       ],
       "proposals": [
         "FSEP-0001: Rootfs-Only Snapshots on the OverlayBD Path",
@@ -63,7 +191,7 @@
       "category": "memory",
       "summary": "该子系统负责在 Kubernetes Pod cgroup 下构建隔离于 Fastlet 自身容器的兄弟 runtime cgroup v2 子树，结合剔除可回收文件缓存的准入水位观测器（resourceadmission.Observer）以及可选的实验性 L1 软内存回收器（memoryreclaim.Reclaimer），在保障零误杀 Fastlet 与低 OOM 风险的前提下支撑 Firecracker 内存超卖与短空闲微虚机主动回收。",
       "mechanisms": [
-        "兄弟 cgroup v2 层级与 OOM 隔离（podcgroup）：Discover 通过挂载的 /host/sys/fs/cgroup 按 Pod UID 定位 cgroupfs/systemd 路径；RuntimeManager.Prepare 在 <PodPath>/fast-sandbox 创建共享预算父节点（写 cpu.max=100ms 周期配额、memory.max、memory.swap.max=0、memory.oom.group=0），使 Fastlet 留在原容器 cgroup 而免受 VM 预算 OOM 连坐；各 Sandbox 独占叶子 fsb-<sha256(id)[:8]>（写 cpu.max、cpu.weight 映射 K8s shares [2,262144]->[1,10000]、memory.max=max、pids.max、memory.oom.group=1）。",
+        "兄弟 cgroup v2 层级与 OOM 隔离（podcgroup）：Discover 通过挂载的 /host/sys/fs/cgroup 按 Pod UID 定位 cgroupfs/systemd 路径；RuntimeManager.Prepare 在 <PodPath>/fast-sandbox 创建共享预算父节点（写 cpu.max=100ms 周期配额、memory.max、memory.swap.max=0、memory.oom.group=0），使 Fastlet 留在原容器 cgroup 而免受 VM 预算 OOM 连坐；各 Sandbox 独占叶子 fsb-<hex(sha256(id)[:8])>（8 字节摘要 = 16 位十六进制字符）（写 cpu.max、cpu.weight 映射 K8s shares [2,262144]->[1,10000]、memory.max=max、pids.max、memory.oom.group=1）。",
         "有效内存核算与多维压力准入观测（resourceadmission）：CgroupReader.Read 采集 memory.current 并通过 withoutReclaimableFileCache 扣减可无回写丢弃的干净未映射页缓存（file - (file_mapped + shmem + file_dirty + file_writeback)），避免检查点大文件 I/O 误触发高压拒流；同时读取 memory.events(oom_kill)、memory.pressure(some avg10，容忍 ENOENT/EOPNOTSUPP) 与宿主机 /proc/meminfo MemAvailable 比例。",
         "滞回准入状态机：Observer 默认每 2s 采样，命中 OOM 增长、PSI avg10>=10%、宿主机可用内存<=5% 或连续 3 次 local 使用率>=90% 即切换 Blocked；需宿主机可用>=10% 且连续 5 次 local<=80% 方恢复 Open；遥测缺失将 Open 降级为 Unknown 且绝不清除已有 Blocked 状态。",
         "水位联动与低开销 L1 软回收（memoryreclaim）：受 FAST_SANDBOX_EXPERIMENTAL_SOFT_MEMORY_RECLAIM 门控；启动时经 WithObserverLowWatermark 将 Soft/Target 水位自动派生在准入低水位之下（默认 0.75/0.72，相对 0.80 留 0.05/0.03 缓冲）；低于软水位时仅监控已充气 VM 的 cpu.stat 回弹，高于软水位时按每 tick 最多变更 4 个（最多巡检 16 个）优先推进已激活且静默窗口已过的长空闲 VM（cpu<2% 持续>=3s）。",
@@ -73,40 +201,134 @@
         "细粒度 Prometheus 指标导出：podcgroup.RuntimeManager 按需抓取共享父节点与各活跃叶子 cgroup 的 CPU/Throttle/Memory/Peak/OOM/PSI 指标（空 sandbox_uid 代表共享池）；memoryreclaim 导出 reclaimed_bytes_total、balloon_inflated_mib、reclaim_sandboxes(state)、balloon_api_duration_seconds 与按 aggregate/leaf/guest 归因的 oom_events_total。"
       ],
       "metrics": [
-        { "label": "Admission Observer Watermarks", "value": "High=0.90 (3 samples), Low=0.80 (5 samples), Interval=2s" },
-        { "label": "PSI & Node Memory Guard", "value": "PSI some avg10>=10, NodeLow<=0.05, NodeRecovery>=0.10" },
-        { "label": "L1 Reclaimer Watermarks", "value": "Soft=0.75 (Low-0.05), Target=0.72 (Soft-0.03), Tick=2s" },
-        { "label": "Idle & Rebound CPU Thresholds", "value": "Idle<2% for >=3s, WakeRebound>10%, MaxMutated=4/tick" },
-        { "label": "Balloon Safety & Step Policy", "value": "Floor=256MiB, Ratio=0.65, Step=[32,512]MiB, Stats=2s/65535s" },
-        { "label": "Cgroup Reclaim & Backoff", "value": "Step=64MiB (file_mapped>=16MiB, minDelta=1MiB), Backoff=30/60/120s" },
-        { "label": "OOM Cooldown & Snapshot Wait", "value": "OOMCooldown=60s, SnapshotDeflateTimeout=1s (25ms poll)" },
-        { "label": "Restart Balloon Reset", "value": "RecoveryTimeout=5s, Concurrency=8, CallTimeout=2s" }
+        {
+          "label": "Admission Observer Watermarks",
+          "value": "High=0.90 (3 samples), Low=0.80 (5 samples), Interval=2s"
+        },
+        {
+          "label": "PSI & Node Memory Guard",
+          "value": "PSI some avg10>=10, NodeLow<=0.05, NodeRecovery>=0.10"
+        },
+        {
+          "label": "L1 Reclaimer Watermarks",
+          "value": "Soft=0.75 (Low-0.05), Target=0.72 (Soft-0.03), Tick=2s"
+        },
+        {
+          "label": "Idle & Rebound CPU Thresholds",
+          "value": "Idle<2% for >=3s, WakeRebound>10%, MaxMutated=4/tick"
+        },
+        {
+          "label": "Balloon Safety & Step Policy",
+          "value": "Floor=256MiB, Ratio=0.65, Step=[32,512]MiB, Stats=2s/65535s"
+        },
+        {
+          "label": "Cgroup Reclaim & Backoff",
+          "value": "Step=64MiB (file_mapped>=16MiB, minDelta=1MiB), Backoff=30/60/120s"
+        },
+        {
+          "label": "OOM Cooldown & Snapshot Wait",
+          "value": "OOMCooldown=60s, SnapshotDeflateTimeout=1s (25ms poll)"
+        },
+        {
+          "label": "Restart Balloon Reset",
+          "value": "RecoveryTimeout=5s, Concurrency=8, CallTimeout=2s"
+        }
       ],
       "sourceAnchors": [
-        { "repo": "fast-sandbox", "path": "internal/fastlet/podcgroup/layout.go", "symbol": "Discover", "note": "在 /host/sys/fs/cgroup 下兼容 cgroupfs/systemd 发现 Pod cgroup 并派生叶子路径" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/podcgroup/runtime_manager.go", "symbol": "RuntimeManager.EnsureSandbox", "note": "创建共享 fast-sandbox 父节点与 per-Sandbox 叶子 cgroup、配额及 OOM 隔离策略" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/podcgroup/reclaim.go", "symbol": "RuntimeManager.ReclaimSandboxMemory", "note": "读取叶子 CPU/Memory 统计并执行 cgroup v2 memory.reclaim（处理 EAGAIN 与低版本内核兼容）" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/podcgroup/metrics.go", "symbol": "RuntimeManager.RegisterMetrics", "note": "按需抓取共享池与活跃 Sandbox 叶子 cgroup 的 Prometheus 指标收集器" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/resourceadmission/observer.go", "symbol": "Observer.observe", "note": "结合本地水位、PSI、OOM 与宿主机可用内存的滞回准入状态机" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/resourceadmission/cgroup.go", "symbol": "withoutReclaimableFileCache", "note": "剔除干净未映射页缓存的 cgroup v2 有效内存计算与 /proc/meminfo 解析" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/reclaimer.go", "symbol": "Reclaimer.Step", "note": "L1 软内存回收主循环、代理活跃事件监听、重启恢复复位与快照围栏入口" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/config.go", "symbol": "Config.WithObserverLowWatermark", "note": "实验开关门控、默认安全阈值及基于准入低水位的自动水位派生" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/balloon.go", "symbol": "Reclaimer.reclaimViaBalloonLocked", "note": "Virtio-Balloon 能力探测、stats 激活、迭代目标计算、歧义错误对账与 OOM 熔断" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/cgroup.go", "symbol": "Reclaimer.reclaimViaCgroupLocked", "note": "叶子 file_mapped 主动驱逐与热点页退避机制" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/deflate.go", "symbol": "Reclaimer.deflateForSnapshot", "note": "异步唤醒放气、stats 回泊与快照前同步归零等待" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/scheduler.go", "symbol": "Reclaimer.runActiveReclaimCycle", "note": "候选打分排序（优先已激活就绪与最长空闲）、限流推进与饱和指数退避" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/memoryreclaim/metrics.go", "symbol": "registerMetrics", "note": "注册 L1 软回收字节数、充气容量、状态分布、IPC 延迟与 OOM 归因指标" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/sandbox/reclaim.go", "symbol": "SandboxManager.beginSnapshotReclaimFence", "note": "SandboxManager 与 Reclaimer 之间的解耦钩子及 Full/RootfsOnly 快照围栏策略" }
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/podcgroup/layout.go",
+          "symbol": "Discover",
+          "note": "在 /host/sys/fs/cgroup 下兼容 cgroupfs/systemd 发现 Pod cgroup 并派生叶子路径"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/podcgroup/runtime_manager.go",
+          "symbol": "RuntimeManager.EnsureSandbox",
+          "note": "创建共享 fast-sandbox 父节点与 per-Sandbox 叶子 cgroup、配额及 OOM 隔离策略"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/podcgroup/reclaim.go",
+          "symbol": "RuntimeManager.ReclaimSandboxMemory",
+          "note": "读取叶子 CPU/Memory 统计并执行 cgroup v2 memory.reclaim（处理 EAGAIN 与低版本内核兼容）"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/podcgroup/metrics.go",
+          "symbol": "RuntimeManager.RegisterMetrics",
+          "note": "按需抓取共享池与活跃 Sandbox 叶子 cgroup 的 Prometheus 指标收集器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/resourceadmission/observer.go",
+          "symbol": "Observer.observe",
+          "note": "结合本地水位、PSI、OOM 与宿主机可用内存的滞回准入状态机"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/resourceadmission/cgroup.go",
+          "symbol": "withoutReclaimableFileCache",
+          "note": "剔除干净未映射页缓存的 cgroup v2 有效内存计算与 /proc/meminfo 解析"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/reclaimer.go",
+          "symbol": "Reclaimer.Step",
+          "note": "L1 软内存回收主循环、代理活跃事件监听、重启恢复复位与快照围栏入口"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/config.go",
+          "symbol": "Config.WithObserverLowWatermark",
+          "note": "实验开关门控、默认安全阈值及基于准入低水位的自动水位派生"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/balloon.go",
+          "symbol": "Reclaimer.reclaimViaBalloonLocked",
+          "note": "Virtio-Balloon 能力探测、stats 激活、迭代目标计算、歧义错误对账与 OOM 熔断"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/cgroup.go",
+          "symbol": "Reclaimer.reclaimViaCgroupLocked",
+          "note": "叶子 file_mapped 主动驱逐与热点页退避机制"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/deflate.go",
+          "symbol": "Reclaimer.deflateForSnapshot",
+          "note": "异步唤醒放气、stats 回泊与快照前同步归零等待"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/scheduler.go",
+          "symbol": "Reclaimer.runActiveReclaimCycle",
+          "note": "候选打分排序（优先已激活就绪与最长空闲）、限流推进与饱和指数退避"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/memoryreclaim/metrics.go",
+          "symbol": "registerMetrics",
+          "note": "注册 L1 软回收字节数、充气容量、状态分布、IPC 延迟与 OOM 归因指标"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/sandbox/reclaim.go",
+          "symbol": "SandboxManager.beginSnapshotReclaimFence",
+          "note": "SandboxManager 与 Reclaimer 之间的解耦钩子及 Full/RootfsOnly 快照围栏策略"
+        }
       ],
       "proposals": []
     },
     {
       "id": "fastlet-proxy",
-      "title": "Fastlet Proxy & Data Plane",
-      "subtitle": "Dual-Hop Zero-Buffer Proxy, Ed25519 Route Fencing & UDS Control Channel",
+      "title": "Fastlet Proxy (Pod Sidecar)",
+      "subtitle": "Pod-Local Zero-Buffer Proxy (:5780), Ed25519 Route Fencing & UDS Control",
       "layer": "L2",
       "category": "dataplane",
-      "summary": "数据面将用户协议流量与生命周期控制彻底解耦，由集群级多活入口 Sandbox Proxy（:8080）与每个 Fastlet Pod 内的平台侧车 Fastlet Proxy（:5780 + UDS 控制面）组成两跳（或直连单跳）透明转发架构。两端共同校验短生命周期 Ed25519 路由凭据与代际围栏，零缓冲透传 HTTP/SSE/WebSocket/文件流，并由 Fastlet Proxy 向本地内存回收器广播入站活跃信号。",
+      "summary": "运行在每个 Fastlet Pod 内的平台数据面侧车（`:5780` + UDS 控制面），承接来自集群 `sandbox-proxy`（`CENTRAL_PROXY`）或上游 Ingress（`DIRECT_FASTLET_PROXY`）的入站转发。本地校验短生命周期 Ed25519 路由凭据与代际围栏、零缓冲透传至 Sandbox 私有 DirectIP，并向 L1 内存回收器广播入站活跃信号。",
       "mechanisms": [
         "Ed25519 短生命周期路由凭据（dataplane/auth）：采用 v2.<base64url-claims>.<base64url-sig> 格式与 16 字节随机 Nonce，严格绑定 Namespace、SandboxUID、TargetKind（port/component）、ComponentName、Protocol、TargetPort、FastletPodUID、AssignmentAttempt、RouteGeneration 与 ExpiresAt；VerifierSet 支持逗号分隔多公钥平滑轮换，缺失 FAST_SANDBOX_ROUTE_VERIFY_PUBLIC_KEY 时进程 fail-closed 拒绝启动。",
         "Pod 本地 UDS 控制面与无锁路由表（fastletproxy）：ControlServer 监听 /run/fast-sandbox/proxy/control.sock（chmod 0660），提供 Apply/MarkDraining/Delete/SetSuspended、Snapshot、NDJSON 路由事件流（/v1/routes/watch）与活跃事件流（/v1/activity/watch）；Store 以 sync.Map 存储不可变 *Route 实现数据面无锁查询，并以单调递增 highWater 墓碑防延迟 Apply 复活已删代际。",
@@ -117,26 +339,104 @@
         "低开销入站活跃事件聚合（activityHub）：Fastlet Proxy 在验签放行后调用 Store.RecordActivity(uid)；当未挂载订阅者时仅执行单次 atomic.Int32 零开销判断；订阅开启后按 500ms 窗口去重并经由容量 256 的非阻塞通道推送至 /v1/activity/watch，慢消费者直接丢弃事件而不阻塞数据面转发。"
       ],
       "metrics": [
-        { "label": "Fastlet Proxy Data / Control / Metrics", "value": ":5780 / /run/fast-sandbox/proxy/control.sock (0660) / :9093" },
-        { "label": "Sandbox Proxy Listen / Metrics", "value": ":8080 (ReadHeader=10s, Idle=5m) / :9094" },
-        { "label": "Route Credential Format", "value": "Ed25519 v2, 16B Nonce, 9 fenced route claims + Expiry" },
-        { "label": "Upstream Connection Pool", "value": "FastletProxy 256/32, SandboxProxy 512/64, IdleTimeout=90s" },
-        { "label": "Activity Coalesce & Buffer", "value": "Coalesce=500ms, SubscriberChan=256, RouteWatcherChan=64" },
-        { "label": "Streaming Mode", "value": "FlushInterval=-1, DisableCompression=true, HTTP/1.1" }
+        {
+          "label": "Fastlet Proxy Data / Control / Metrics",
+          "value": ":5780 / /run/fast-sandbox/proxy/control.sock (0660) / :9093"
+        },
+        {
+          "label": "Sandbox Proxy Listen / Metrics",
+          "value": ":8080 (ReadHeader=10s, Idle=5m) / :9094"
+        },
+        {
+          "label": "Route Credential Format",
+          "value": "Ed25519 v2, 16B Nonce, 9 fenced route claims + Expiry"
+        },
+        {
+          "label": "Upstream Connection Pool",
+          "value": "FastletProxy 256/32, SandboxProxy 512/64, IdleTimeout=90s"
+        },
+        {
+          "label": "Activity Coalesce & Buffer",
+          "value": "Coalesce=500ms, SubscriberChan=256, RouteWatcherChan=64"
+        },
+        {
+          "label": "Streaming Mode",
+          "value": "FlushInterval=-1, DisableCompression=true, HTTP/1.1"
+        }
       ],
       "sourceAnchors": [
-        { "repo": "fast-sandbox", "path": "cmd/fastlet-proxy/main.go", "symbol": "main", "note": "Fastlet Proxy 侧车入口，加载 Ed25519 公钥集并拉起 UDS 控制面、:5780 数据面与 :9093 指标面" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/fastletproxy/store.go", "symbol": "Store", "note": "基于 sync.Map、代际高水位墓碑与乐观 revision 挂起的线程安全路由存储" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/fastletproxy/control.go", "symbol": "ControlServer", "note": "Pod 本地 UDS 控制接口（路由 CRUD、availability、routes/activity NDJSON Watch）" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/fastletproxy/proxy.go", "symbol": "Proxy.ServeHTTP", "note": "校验路由与 Ed25519 凭据、记录入站活跃、剥离凭据头并 DirectIP 零缓冲转发" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/fastletproxy/activity.go", "symbol": "activityHub", "note": "零开销原子门控与 500ms 窗口聚合的入站活跃事件扇出中心" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/fastletproxy/publisher.go", "symbol": "RoutePublisher", "note": "Fastlet 侧路由发布器实现，负责 Apply/Remove/Reconcile 及 Suspend/Resume" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/auth/credential.go", "symbol": "Verifier.VerifyExpected", "note": "Ed25519 v2 路由凭据签发、多公钥轮换验签与全字段围栏比对" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/contract/route.go", "symbol": "ParseComponentRoutePath", "note": "共享数据面路由路径解析、平台鉴权头常量与错误分类契约" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/contract/access.go", "symbol": "AccessDescriptor", "note": "本地 DirectIP 拨号描述符定义与合法性校验" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/sandboxproxy/proxy.go", "symbol": "Proxy.ServeHTTP", "note": "集群级多活 Sandbox Proxy 验签、缓存滞后重试与透传转发" },
-        { "repo": "fast-sandbox", "path": "internal/dataplane/sandboxproxy/router.go", "symbol": "KubernetesResolver.ResolveFresh", "note": "基于 informer sync.Map 的路由索引与直连 API Server 一致性回退解析器" },
-        { "repo": "fast-sandbox", "path": "cmd/sandbox-proxy/main.go", "symbol": "registerInformers", "note": "Sandbox Proxy 入口及 Sandbox / Fastlet Pod watch 缓存初始化" }
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/fastlet-proxy/main.go",
+          "symbol": "main",
+          "note": "Fastlet Proxy 侧车入口，加载 Ed25519 公钥集并拉起 UDS 控制面、:5780 数据面与 :9093 指标面"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/fastletproxy/store.go",
+          "symbol": "Store",
+          "note": "基于 sync.Map、代际高水位墓碑与乐观 revision 挂起的线程安全路由存储"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/fastletproxy/control.go",
+          "symbol": "ControlServer",
+          "note": "Pod 本地 UDS 控制接口（路由 CRUD、availability、routes/activity NDJSON Watch）"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/fastletproxy/proxy.go",
+          "symbol": "Proxy.ServeHTTP",
+          "note": "校验路由与 Ed25519 凭据、记录入站活跃、剥离凭据头并 DirectIP 零缓冲转发"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/fastletproxy/activity.go",
+          "symbol": "activityHub",
+          "note": "零开销原子门控与 500ms 窗口聚合的入站活跃事件扇出中心"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/fastletproxy/publisher.go",
+          "symbol": "RoutePublisher",
+          "note": "Fastlet 侧路由发布器实现，负责 Apply/Remove/Reconcile 及 Suspend/Resume"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/auth/credential.go",
+          "symbol": "Verifier.VerifyExpected",
+          "note": "Ed25519 v2 路由凭据签发、多公钥轮换验签与全字段围栏比对"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/contract/route.go",
+          "symbol": "ParseComponentRoutePath",
+          "note": "共享数据面路由路径解析、平台鉴权头常量与错误分类契约"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/contract/access.go",
+          "symbol": "AccessDescriptor",
+          "note": "本地 DirectIP 拨号描述符定义与合法性校验"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/sandboxproxy/proxy.go",
+          "symbol": "Proxy.ServeHTTP",
+          "note": "集群级多活 Sandbox Proxy 验签、缓存滞后重试与透传转发"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/dataplane/sandboxproxy/router.go",
+          "symbol": "KubernetesResolver.ResolveFresh",
+          "note": "基于 informer sync.Map 的路由索引与直连 API Server 一致性回退解析器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandbox-proxy/main.go",
+          "symbol": "registerInformers",
+          "note": "Sandbox Proxy 入口及 Sandbox / Fastlet Pod watch 缓存初始化"
+        }
       ],
       "proposals": []
     },
@@ -156,22 +456,80 @@
         "无锁批量 NAT 预热与快速路径（ApplyGuest）：Prepare 阶段通过单次 iptables-restore --noflush 预建独立链 FSB_GUEST_DNAT/FSB_GUEST_SNAT 并预热默认 BakedGuestIP 路由与规则（标记 GuestNATBatch=true）；实例恢复时 ApplyGuest 在 manager 锁外执行以允许并发恢复，命中预热 IP 直接跳过外部子进程，最后向槽位 IP UDP 端口 9 发送单包（超时 300ms）触发宿主机网桥主动 ARP 预热。"
       ],
       "metrics": [
-        { "label": "Default CIDR / Bridge / MTU", "value": "172.30.0.0/24, fsb0, MTU=1500 (prefix <= /29)" },
-        { "label": "State & NetNS Roots", "value": "/run/fast-sandbox/network, /run/netns, /run/fast-sandbox/netns" },
-        { "label": "Guest VM TAP & Gateway MAC", "value": "vmtap0, MAC=02:00:00:00:00:02, BakedIP=gateway+2" },
-        { "label": "ARP & Neigh GC Tuning", "value": "gc_thresh=4096/8192/16384, retrans_time_ms=100, proxy_delay=0" },
-        { "label": "Replenish & Destroy Timing", "value": "ReplenishTimeout=1m (backoff 100ms->5s), NetNSRetry=5x500ms" },
-        { "label": "ARP Warmup Dial", "value": "UDP <slotIP>:9, timeout=300ms (best-effort)" }
+        {
+          "label": "Default CIDR / Bridge / MTU",
+          "value": "172.30.0.0/24, fsb0, MTU=1500 (prefix <= /29)"
+        },
+        {
+          "label": "State & NetNS Roots",
+          "value": "/run/fast-sandbox/network, /run/netns, /run/fast-sandbox/netns"
+        },
+        {
+          "label": "Guest VM TAP & Gateway MAC",
+          "value": "vmtap0, MAC=02:00:00:00:00:02, BakedIP=gateway+2"
+        },
+        {
+          "label": "ARP & Neigh GC Tuning",
+          "value": "gc_thresh=4096/8192/16384, retrans_time_ms=100, proxy_delay=0"
+        },
+        {
+          "label": "Replenish & Destroy Timing",
+          "value": "ReplenishTimeout=1m (backoff 100ms->5s), NetNSRetry=5x500ms"
+        },
+        {
+          "label": "ARP Warmup Dial",
+          "value": "UDP <slotIP>:9, timeout=300ms (best-effort)"
+        }
       ],
       "sourceAnchors": [
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/manager.go", "symbol": "Manager.Acquire", "note": "槽位池初始化、启动对账、原子认领、锁外 ApplyGuest、销毁与后台异步补齐循环" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/types.go", "symbol": "Slot", "note": "Slot 持久化模型、Clean/Bound/Destroying 状态及包含 ResidualProcess 提示的 Owner 围栏" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/ipam.go", "symbol": "NewGuestVMIPAM", "note": "IPv4 地址分配器与 Firecracker 克隆共享 Guest 地址（gateway+2）预留逻辑" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/linux_driver.go", "symbol": "LinuxNetNSDriver.Destroy", "note": "宿主机网桥/MASQUERADE、ip -batch 配置、兄弟隔离规则与防 ARP 影子安全销毁顺序" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/guest_vm_linux_driver.go", "symbol": "GuestVMNetNSDriver.ApplyGuest", "note": "Firecracker vmtap0 固定网关 MAC、proxy_arp/proxy_delay 调优、批量 NAT 预热与 UDP ARP 预热" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/netns_alias_linux.go", "symbol": "detachNetNSAliases", "note": "通过 mountinfo 识别容器重启遗留的 nsfs 别名挂载并执行 MNT_DETACH 解除 EBUSY" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/state_store.go", "symbol": "FileStateStore.Save", "note": "基于临时文件+fsync+rename+目录 sync 的崩溃安全槽位状态存储" },
-        { "repo": "fast-sandbox", "path": "internal/fastlet/network/cidr_conflict.go", "symbol": "DetectCIDROverlap", "note": "启动前扫描宿主机 IPv4 路由表拒绝与现网重叠的槽位 CIDR" }
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/manager.go",
+          "symbol": "Manager.Acquire",
+          "note": "槽位池初始化、启动对账、原子认领、锁外 ApplyGuest、销毁与后台异步补齐循环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/types.go",
+          "symbol": "Slot",
+          "note": "Slot 持久化模型、Clean/Bound/Destroying 状态及包含 ResidualProcess 提示的 Owner 围栏"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/ipam.go",
+          "symbol": "NewGuestVMIPAM",
+          "note": "IPv4 地址分配器与 Firecracker 克隆共享 Guest 地址（gateway+2）预留逻辑"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/linux_driver.go",
+          "symbol": "LinuxNetNSDriver.Destroy",
+          "note": "宿主机网桥/MASQUERADE、ip -batch 配置、兄弟隔离规则与防 ARP 影子安全销毁顺序"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/guest_vm_linux_driver.go",
+          "symbol": "GuestVMNetNSDriver.ApplyGuest",
+          "note": "Firecracker vmtap0 固定网关 MAC、proxy_arp/proxy_delay 调优、批量 NAT 预热与 UDP ARP 预热"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/netns_alias_linux.go",
+          "symbol": "detachNetNSAliases",
+          "note": "通过 mountinfo 识别容器重启遗留的 nsfs 别名挂载并执行 MNT_DETACH 解除 EBUSY"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/state_store.go",
+          "symbol": "FileStateStore.Save",
+          "note": "基于临时文件+fsync+rename+目录 sync 的崩溃安全槽位状态存储"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/fastlet/network/cidr_conflict.go",
+          "symbol": "DetectCIDROverlap",
+          "note": "启动前扫描宿主机 IPv4 路由表拒绝与现网重叠的槽位 CIDR"
+        }
       ],
       "proposals": [
         "FSEP-0006: Fastlet Runtime Interfaces"
@@ -193,26 +551,104 @@
         "跨 PID 命名空间宿主机进程清理通道（internal/nodecleanup）：监听 /run/fast-sandbox/janitor/control.sock（chmod 0600，端点 POST /v1/runtime-processes/ensure-absent，请求体上限 4096B）；HostProcessCleaner 遍历 /proc/<pid>/cmdline 精确匹配 firecracker --id <sandboxID[:32]>，发送每次信号前均重新核对 /proc/<pid>/stat 第 22 字段 starttime 以杜绝 PID 复用误杀，按 250ms 自然等待 -> SIGTERM(1s) -> SIGKILL(1s)（25ms 轮询）逐级收割；Fastlet 客户端具备 90s 拨号重试预算（100ms->500ms）以平滑度过 firecracker-runtime DaemonSet 重启。"
       ],
       "metrics": [
-        { "label": "Orphan Grace & Scan Interval", "value": "OrphanTimeout=30s, ScanInterval=2m, MaxRequeues=3" },
-        { "label": "Control Socket & Permissions", "value": "/run/fast-sandbox/janitor/control.sock (0600, maxBody=4096B)" },
-        { "label": "Metrics Listen Address", "value": ":9092 (Prometheus)" },
-        { "label": "Process Signal Escalation", "value": "NaturalWait=250ms -> SIGTERM(1s) -> SIGKILL(1s), Poll=25ms" },
-        { "label": "Client Dial Retry Budget", "value": "90s (100ms->500ms backoff, 5s per HTTP attempt)" },
-        { "label": "Containerd Task Kill Wait & ID Limit", "value": "TaskExitWait=5s, Firecracker --id match prefix=32 chars" }
+        {
+          "label": "Orphan Grace & Scan Interval",
+          "value": "OrphanTimeout=30s, ScanInterval=2m, MaxRequeues=3"
+        },
+        {
+          "label": "Control Socket & Permissions",
+          "value": "/run/fast-sandbox/janitor/control.sock (0600, maxBody=4096B)"
+        },
+        {
+          "label": "Metrics Listen Address",
+          "value": ":9092 (Prometheus)"
+        },
+        {
+          "label": "Process Signal Escalation",
+          "value": "NaturalWait=250ms -> SIGTERM(1s) -> SIGKILL(1s), Poll=25ms"
+        },
+        {
+          "label": "Client Dial Retry Budget",
+          "value": "90s (100ms->500ms backoff, 5s per HTTP attempt)"
+        },
+        {
+          "label": "Containerd Task Kill Wait & ID Limit",
+          "value": "TaskExitWait=5s, Firecracker --id match prefix=32 chars"
+        }
       ],
       "sourceAnchors": [
-        { "repo": "fast-sandbox", "path": "cmd/janitor/main.go", "symbol": "main", "note": "NodeJanitor 入口，组装 nodecleanup UDS 服务、指标服务与 Containerd/LinuxNetwork/OCI 三大后端" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/controller.go", "symbol": "Janitor.Run", "note": "本节点 Pod Informer、Fastlet 删除双阶段扫描触发、定时扫描与工作队列重试循环" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/scanner.go", "symbol": "Janitor.cleanupDecision", "note": "孤儿宽限期、Pod UID 与 Sandbox 代际围栏的 Fail-Closed 权威决策函数" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/cleanup.go", "symbol": "Janitor.doCleanup", "note": "删除前二次权威复核与后端清理派发" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/types.go", "symbol": "ResourceIdentity", "note": "跨后端统一资源围栏身份模型与 CleanupBackend 接口" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/containerd_backend.go", "symbol": "ContainerdBackend.Cleanup", "note": "受管容器扫描、强杀任务、快照清理与安全 FIFO 回收" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/linux_network_backend.go", "symbol": "LinuxNetworkBackend.Cleanup", "note": "持久化槽位扫描、先清残留 VMM 进程再拆网桥/netns 的安全顺序实现" },
-        { "repo": "fast-sandbox", "path": "internal/janitor/oci_backend.go", "symbol": "OCIBackend.Cleanup", "note": "按 Pod 隔离扫描 OCI 沙箱/snapfiles/pack 目录并调用 fsb-vm 经 ublkd.sock 释放设备" },
-        { "repo": "fast-sandbox", "path": "internal/nodecleanup/contract.go", "symbol": "DefaultSocketPath", "note": "Fastlet 与 NodeJanitor 之间的本地 UDS 残留进程清理协议契约" },
-        { "repo": "fast-sandbox", "path": "internal/nodecleanup/server.go", "symbol": "NewServer", "note": "0600 权限 UDS HTTP 服务端与 /v1/runtime-processes/ensure-absent 处理器" },
-        { "repo": "fast-sandbox", "path": "internal/nodecleanup/client.go", "symbol": "Client.EnsureRuntimeProcessesAbsent", "note": "具备 90s 拨号重试预算的 Fastlet 侧清理客户端" },
-        { "repo": "fast-sandbox", "path": "internal/nodecleanup/process.go", "symbol": "HostProcessCleaner.EnsureRuntimeProcessesAbsent", "note": "基于 /proc cmdline 精确匹配与 stat starttime 防 PID 复用围栏的分级信号清理器" }
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/janitor/main.go",
+          "symbol": "main",
+          "note": "NodeJanitor 入口，组装 nodecleanup UDS 服务、指标服务与 Containerd/LinuxNetwork/OCI 三大后端"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/controller.go",
+          "symbol": "Janitor.Run",
+          "note": "本节点 Pod Informer、Fastlet 删除双阶段扫描触发、定时扫描与工作队列重试循环"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/scanner.go",
+          "symbol": "Janitor.cleanupDecision",
+          "note": "孤儿宽限期、Pod UID 与 Sandbox 代际围栏的 Fail-Closed 权威决策函数"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/cleanup.go",
+          "symbol": "Janitor.doCleanup",
+          "note": "删除前二次权威复核与后端清理派发"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/types.go",
+          "symbol": "ResourceIdentity",
+          "note": "跨后端统一资源围栏身份模型与 CleanupBackend 接口"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/containerd_backend.go",
+          "symbol": "ContainerdBackend.Cleanup",
+          "note": "受管容器扫描、强杀任务、快照清理与安全 FIFO 回收"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/linux_network_backend.go",
+          "symbol": "LinuxNetworkBackend.Cleanup",
+          "note": "持久化槽位扫描、先清残留 VMM 进程再拆网桥/netns 的安全顺序实现"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/janitor/oci_backend.go",
+          "symbol": "OCIBackend.Cleanup",
+          "note": "按 Pod 隔离扫描 OCI 沙箱/snapfiles/pack 目录并调用 fsb-vm 经 ublkd.sock 释放设备"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/nodecleanup/contract.go",
+          "symbol": "DefaultSocketPath",
+          "note": "Fastlet 与 NodeJanitor 之间的本地 UDS 残留进程清理协议契约"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/nodecleanup/server.go",
+          "symbol": "NewServer",
+          "note": "0600 权限 UDS HTTP 服务端与 /v1/runtime-processes/ensure-absent 处理器"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/nodecleanup/client.go",
+          "symbol": "Client.EnsureRuntimeProcessesAbsent",
+          "note": "具备 90s 拨号重试预算的 Fastlet 侧清理客户端"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "internal/nodecleanup/process.go",
+          "symbol": "HostProcessCleaner.EnsureRuntimeProcessesAbsent",
+          "note": "基于 /proc cmdline 精确匹配与 stat starttime 防 PID 复用围栏的分级信号清理器"
+        }
       ],
       "proposals": []
     }

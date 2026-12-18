@@ -34,11 +34,9 @@ export interface AppState {
   memoryWatermarkPct: number; // 45..94
   reclaimerEnabled: boolean;
 
-  // Manual Scenario stepping
+  // Manual Scenario stepping (strictly manual, zero auto-play)
   activeScenarioId: ScenarioId | null;
   scenarioStepIndex: number;
-  scenarioPlaying: boolean;
-  scenarioSpeed: number;
 
   // Camera transition trigger
   cameraGoal: CameraGoal | null;
@@ -64,8 +62,6 @@ export interface AppState {
   startScenario: (id: ScenarioId) => void;
   stopScenario: () => void;
   setScenarioStep: (idx: number) => void;
-  setScenarioPlaying: (playing: boolean) => void;
-  setScenarioSpeed: (speed: number) => void;
   flyTo: (position: [number, number, number], target: [number, number, number]) => void;
   resetCamera: () => void;
 }
@@ -92,8 +88,6 @@ export const useAppStore = create<AppState>((set) => ({
 
   activeScenarioId: null,
   scenarioStepIndex: 0,
-  scenarioPlaying: false,
-  scenarioSpeed: 1,
 
   cameraGoal: null,
 
@@ -107,7 +101,6 @@ export const useAppStore = create<AppState>((set) => ({
       theme: s.theme === 'dark' ? 'light' : 'dark',
     })),
   setTheme: (theme) => set({ theme }),
-  // Mutually exclusive side drawers: selecting an entity closes the left drawer so the canvas is never clamped
   selectEntity: (id) =>
     set((s) => ({
       selectedEntityId: id,
@@ -150,18 +143,14 @@ export const useAppStore = create<AppState>((set) => ({
     set({
       activeScenarioId: id,
       scenarioStepIndex: 0,
-      scenarioPlaying: false,
       leftPanel: 'none',
     }),
   stopScenario: () =>
     set({
       activeScenarioId: null,
       scenarioStepIndex: 0,
-      scenarioPlaying: false,
     }),
   setScenarioStep: (scenarioStepIndex) => set({ scenarioStepIndex }),
-  setScenarioPlaying: (scenarioPlaying) => set({ scenarioPlaying }),
-  setScenarioSpeed: (scenarioSpeed) => set({ scenarioSpeed }),
   flyTo: (position, target) =>
     set((s) => ({
       cameraGoal: {

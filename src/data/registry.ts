@@ -3,6 +3,7 @@ import fsbControlplane from './domains/fsb-controlplane.json';
 import fsbFastlet from './domains/fsb-fastlet.json';
 import fsbRuntimeStorage from './domains/fsb-runtime-storage.json';
 import osbPlatform from './domains/osb-platform.json';
+import crossDomainConnections from './cross-domain-connections.json';
 
 export const DOMAIN_MANIFESTS: DomainManifest[] = [
   osbPlatform as DomainManifest,
@@ -32,6 +33,10 @@ for (const manifest of DOMAIN_MANIFESTS) {
   for (const conn of manifest.connections) {
     allConnections.push(conn);
   }
+}
+
+for (const conn of crossDomainConnections as ArchConnection[]) {
+  allConnections.push(conn);
 }
 
 export const ALL_ENTITIES: ArchEntity[] = allEntities;

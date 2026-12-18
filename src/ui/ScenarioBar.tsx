@@ -8,6 +8,8 @@ export const ScenarioBar: React.FC = () => {
   const zenMode = useAppStore((s) => s.zenMode);
   const stepIndex = useAppStore((s) => s.scenarioStepIndex);
   const currentLevel = useAppStore((s) => s.level);
+  const selectedEntityId = useAppStore((s) => s.selectedEntityId);
+  const leftPanel = useAppStore((s) => s.leftPanel);
 
   const setScenarioStep = useAppStore((s) => s.setScenarioStep);
   const stopScenario = useAppStore((s) => s.stopScenario);
@@ -21,6 +23,8 @@ export const ScenarioBar: React.FC = () => {
   if (!scenario || !step || zenMode) return null;
 
   const total = scenario.steps.length;
+  const inspectorOpen = Boolean(selectedEntityId);
+  const leftOpen = !inspectorOpen && leftPanel !== 'none';
 
   const goToStep = (nextIdx: number) => {
     setScenarioStep(nextIdx);
@@ -48,20 +52,25 @@ export const ScenarioBar: React.FC = () => {
       className="hud-glass"
       style={{
         position: 'fixed',
-        bottom: 14,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: 'min(780px, calc(100vw - 32px))',
+        bottom: 12,
+        // E-03 fix: stay clear of 356px InspectorDrawer (right) and 288px LeftDock (left) at 1280px+
+        left: inspectorOpen ? 14 : leftOpen ? 312 : '50%',
+        transform: inspectorOpen || leftOpen ? 'none' : 'translateX(-50%)',
+        width: inspectorOpen
+          ? 'min(740px, calc(100vw - 392px))'
+          : leftOpen
+            ? 'min(740px, calc(100vw - 326px))'
+            : 'min(780px, calc(100vw - 32px))',
         zIndex: 42,
-        borderRadius: 14,
-        padding: '11px 16px',
+        borderRadius: 13,
+        padding: '10px 14px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 7,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
           <span
             className="mono"
             style={{
@@ -78,24 +87,22 @@ export const ScenarioBar: React.FC = () => {
           </span>
           <span
             style={{
-              fontSize: 13.5,
+              fontSize: 13,
               fontWeight: 700,
               color: 'var(--text-primary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              lineHeight: 1.35,
             }}
           >
             {step.title}
           </span>
         </div>
 
-        {/* Strictly Manual Step Controls — zero auto-play or auto-level switching */}
+        {/* Strictly Manual Step Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           <button
             type="button"
             className="hud-pill"
-            style={{ padding: '5px 8px', border: '1px solid var(--border-subtle)' }}
+            style={{ padding: '4px 8px', border: '1px solid var(--border-subtle)' }}
             onClick={() => goToStep((stepIndex - 1 + total) % total)}
             title="手动切换到上一步"
           >
@@ -105,7 +112,7 @@ export const ScenarioBar: React.FC = () => {
           <button
             type="button"
             className="hud-pill"
-            style={{ padding: '5px 8px', border: '1px solid var(--border-subtle)' }}
+            style={{ padding: '4px 8px', border: '1px solid var(--border-subtle)' }}
             onClick={() => goToStep((stepIndex + 1) % total)}
             title="手动切换到下一步"
           >
@@ -115,7 +122,7 @@ export const ScenarioBar: React.FC = () => {
           <button
             type="button"
             className={`hud-pill ${currentLevel !== step.layer ? 'active' : ''}`}
-            style={{ padding: '5px 9px', border: '1px solid var(--border-strong)' }}
+            style={{ padding: '4px 9px', border: '1px solid var(--border-strong)' }}
             onClick={handleManualJumpToStepView}
             title={`手动切换到本步对应层级 ${step.layer} 与推荐视角`}
           >
@@ -134,15 +141,15 @@ export const ScenarioBar: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ fontSize: 12.2, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+      <div style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.48 }}>
         {step.description}
       </div>
-      <div style={{ fontSize: 11.3, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+      <div style={{ fontSize: 11.2, color: 'var(--text-secondary)', lineHeight: 1.42 }}>
         {step.detail}
       </div>
 
       {/* Manual step selector dots */}
-      <div style={{ display: 'flex', gap: 5, marginTop: 2 }}>
+      <div style={{ display: 'flex', gap: 5, marginTop: 1 }}>
         {scenario.steps.map((s, idx) => (
           <button
             key={s.id}

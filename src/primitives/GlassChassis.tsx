@@ -15,8 +15,9 @@ export interface GlassChassisProps {
   /** 'solid' = outer shell clickable; 'cutaway' = wireframe/non-blocking interior visible; 'ghost' = dimmed background */
   mode: 'solid' | 'cutaway' | 'ghost';
   showLabel?: boolean;
+  labelOffset?: [number, number, number];
+  highlighted?: boolean;
   onSelect?: () => void;
-  onDoubleClick?: () => void;
   children?: React.ReactNode;
 }
 
@@ -29,8 +30,9 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
   subtitle,
   mode,
   showLabel = true,
+  labelOffset,
+  highlighted = false,
   onSelect,
-  onDoubleClick,
   children,
 }) => {
   const theme = useAppStore((s) => s.theme);
@@ -38,7 +40,7 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
   const selectedId = useAppStore((s) => s.selectedEntityId);
   const tokens = THEME_TOKENS[theme];
   const cat = tokens.categories[category];
-  const isSelected = Boolean(id && selectedId === id);
+  const isSelected = Boolean(id && selectedId === id) || highlighted;
 
   const [w, h, d] = size;
 
@@ -47,9 +49,15 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       ? tokens.scene.ghostOpacity
       : mode === 'cutaway'
         ? theme === 'dark'
-          ? 0.06
-          : 0.09
-        : tokens.scene.chassisOpacity;
+          ? highlighted
+            ? 0.12
+            : 0.06
+          : highlighted
+            ? 0.16
+            : 0.09
+        : highlighted
+          ? tokens.scene.chassisOpacity + 0.1
+          : tokens.scene.chassisOpacity;
 
   const edgeColor =
     mode === 'ghost'
@@ -59,6 +67,8 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
         : mode === 'cutaway'
           ? cat.edge
           : tokens.scene.chassisEdge;
+
+  const tagPos: [number, number, number] = labelOffset ?? [0, h / 2 + 0.28, -d / 2 + 0.35];
 
   return (
     <group position={position}>
@@ -90,7 +100,9 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
       >
         <boxGeometry args={[w, h, d]} />
         <meshPhysicalMaterial
-          color={mode === 'cutaway' ? cat.surface : tokens.scene.chassisFill}
+          color={highlighted ? cat.primary : mode === 'cutaway' ? cat.surface : tokens.scene.chassisFill}
+          emissive={highlighted ? cat.emissive : '#000000'}
+          emissiveIntensity={highlighted ? 0.25 : 0}
           roughness={0.22}
           metalness={0.1}
           transparent
@@ -116,7 +128,7 @@ export const GlassChassis: React.FC<GlassChassisProps> = ({
 
       {/* Chassis floating header tag */}
       {showLabels && showLabel && title && mode !== 'ghost' && (
-        <SpatialTag position={[0, h / 2 + 0.28, -d / 2 + 0.35]} visible zIndex={10}>
+        <SpatialTag position={tagPos} visible zIndex={10}>
           <div
             className="spatial-label compact"
             style={{

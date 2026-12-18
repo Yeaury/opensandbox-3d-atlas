@@ -16,9 +16,10 @@ export interface ArchBlockProps {
   subtitle?: string;
   labelVisible?: boolean;
   compactLabel?: boolean;
+  /** Optional custom local anchor offset for the floating label (e.g. exposed edge on bottom hardware slabs) */
+  labelOffset?: [number, number, number];
   dimmed?: boolean;
   scenarioActive?: boolean;
-  drillDownLevel?: 'L1' | 'L2' | 'L3';
   badgeText?: string;
   children?: React.ReactNode;
 }
@@ -32,9 +33,9 @@ export const ArchBlock: React.FC<ArchBlockProps> = ({
   subtitle,
   labelVisible = true,
   compactLabel = false,
+  labelOffset,
   dimmed = false,
   scenarioActive = false,
-  drillDownLevel,
   badgeText,
   children,
 }) => {
@@ -45,7 +46,6 @@ export const ArchBlock: React.FC<ArchBlockProps> = ({
   const xrayMode = useAppStore((s) => s.xrayMode);
   const selectEntity = useAppStore((s) => s.selectEntity);
   const hoverEntity = useAppStore((s) => s.hoverEntity);
-  const setLevel = useAppStore((s) => s.setLevel);
 
   const tokens = THEME_TOKENS[theme];
   const cat = tokens.categories[category];
@@ -86,6 +86,8 @@ export const ArchBlock: React.FC<ArchBlockProps> = ({
     if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
     selectEntity(id);
   };
+
+  const tagPos: [number, number, number] = labelOffset ?? [0, h / 2 + 0.24, 0];
 
   return (
     <group ref={groupRef} position={position}>
@@ -140,12 +142,11 @@ export const ArchBlock: React.FC<ArchBlockProps> = ({
         </mesh>
       )}
 
-      {/* Optional inner custom visual details */}
       {children}
 
       {/* Crisp 1:1 native-pixel floating spatial chip */}
       {showLabels && labelVisible && !dimmed && (
-        <SpatialTag position={[0, h / 2 + 0.24, 0]} visible={showLabels && labelVisible && !dimmed} zIndex={isHighlighted ? 20 : 12}>
+        <SpatialTag position={tagPos} visible zIndex={isHighlighted ? 20 : 12}>
           <div
             className="spatial-label compact"
             style={{

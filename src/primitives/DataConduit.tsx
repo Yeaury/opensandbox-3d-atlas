@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { EntityCategory } from '../schema/types';
@@ -8,6 +8,8 @@ import { useAppStore } from '../store/useAppStore';
 export interface DataConduitProps {
   from: [number, number, number];
   to: [number, number, number];
+  /** Optional intermediate 3D waypoints for clean orthogonal/perimeter routing without piercing decks */
+  waypoints?: Array<[number, number, number]>;
   category: EntityCategory;
   arcHeight?: number;
   active?: boolean;
@@ -21,6 +23,7 @@ export interface DataConduitProps {
 export const DataConduit: React.FC<DataConduitProps> = ({
   from,
   to,
+  waypoints,
   category,
   arcHeight = 1.6,
   active = false,
@@ -34,22 +37,42 @@ export const DataConduit: React.FC<DataConduitProps> = ({
   const tokens = THEME_TOKENS[theme];
   const cat = tokens.categories[category];
 
+  const [fx, fy, fz] = from;
+  const [tx, ty, tz] = to;
+  const waypointsKey = waypoints ? waypoints.map((p) => `${p[0]},${p[1]},${p[2]}`).join('|') : '';
+
   const { curve, tubeGeo } = useMemo(() => {
-    const start = new THREE.Vector3(...from);
-    const end = new THREE.Vector3(...to);
-    const mid = start.clone().lerp(end, 0.5);
-    mid.y += arcHeight;
-    const c = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const geo = new THREE.TubeGeometry(c, 36, active ? radius * 1.45 : radius, 8, false);
+    const start = new THREE.Vector3(fx, fy, fz);
+    const end = new THREE.Vector3(tx, ty, tz);
+    let c: THREE.Curve<THREE.Vector3>;
+
+    if (waypoints && waypoints.length > 0) {
+      const pts = [start, ...waypoints.map((p) => new THREE.Vector3(p[0], p[1], p[2])), end];
+      c = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.2);
+    } else {
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += arcHeight;
+      c = new THREE.QuadraticBezierCurve3(start, mid, end);
+    }
+
+    const segments = waypoints && waypoints.length > 0 ? 44 : 36;
+    const geo = new THREE.TubeGeometry(c, segments, active ? radius * 1.45 : radius, 8, false);
     return { curve: c, tubeGeo: geo };
-  }, [from, to, arcHeight, active, radius]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fx, fy, fz, tx, ty, tz, waypointsKey, arcHeight, active, radius]);
+
+  // E-01 fix: always dispose previous TubeGeometry to prevent GPU memory leaks
+  useEffect(() => {
+    return () => {
+      tubeGeo.dispose();
+    };
+  }, [tubeGeo]);
 
   const pulseRefs = useRef<Array<THREE.Mesh | null>>([]);
   const tempPos = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock }) => {
-    const scenarioSpeed = useAppStore.getState().scenarioSpeed;
-    const elapsed = clock.getElapsedTime() * speed * (active ? 1.5 * scenarioSpeed : 0.7);
+    const elapsed = clock.getElapsedTime() * speed * (active ? 1.5 : 0.7);
     const count = active ? Math.max(pulseCount, 4) : Math.min(pulseCount, 2);
 
     for (let i = 0; i < pulseRefs.current.length; i++) {

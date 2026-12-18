@@ -40,30 +40,40 @@ const POS = {
   firecrackerVmmSize: [4.6, 1.25, 4.0] as Vec3,
   balloonAnchor: [3.0, 0.55, 0] as Vec3,
 
-  overlaybdStack: [-2.8, -2.3, -0.65] as Vec3,
-  ublkBridge: [-2.8, -2.55, 2.35] as Vec3,
+  overlaybdStack: [-2.9, -2.24, -0.55] as Vec3,
+  ublkBridge: [-2.9, -2.5, 2.3] as Vec3,
   ublkBridgeSize: [2.5, 0.72, 1.45] as Vec3,
-  dartCluster: [-0.5, -2.55, 2.35] as Vec3,
-  xfsReflink: [2.7, -2.55, -1.1] as Vec3,
-  privateNetSlot: [2.7, -2.55, 1.8] as Vec3,
+  dartCluster: [0.55, -2.5, -1.35] as Vec3,
+  xfsReflink: [3.1, -2.5, -1.35] as Vec3,
+  privateNetSlot: [2.6, -2.5, 1.85] as Vec3,
 };
 
 const CONDUIT_ANCHORS = {
-  // Deck 1 intra-storage: DART -> ublk -> OverlayBD
-  dartToUblkFrom: [-1.18, -2.55, 2.35] as Vec3,
-  dartToUblkTo: [-1.58, -2.55, 2.35] as Vec3,
-  ublkToObdFrom: [-2.8, -2.18, 1.66] as Vec3,
-  ublkToObdTo: [-2.8, -2.1, 1.12] as Vec3,
+  // Deck 1 Path A (OCI / OverlayBD — independent of DART): /dev/ublkb* <-> OverlayBD
+  ublkToObdFrom: [-2.9, -2.14, 1.56] as Vec3,
+  ublkToObdTo: [-2.9, -2.06, 1.12] as Vec3,
 
-  // Deck 1 -> Deck 2 vertical optical buses
-  obdToVmmFrom: [-2.8, -1.62, -0.45] as Vec3,
-  obdToVmmTo: [-2.8, -0.2, -0.45] as Vec3,
+  // Deck 1 Path B (Native S3 — independent of OverlayBD): DART P2P 4MiB -> XFS Reflink Cache
+  dartToXfsFrom: [1.18, -2.42, -1.35] as Vec3,
+  dartToXfsTo: [1.85, -2.42, -1.35] as Vec3,
 
-  xfsToVmmFrom: [1.85, -1.84, -0.8] as Vec3,
-  xfsToVmmTo: [-0.45, -0.2, -0.55] as Vec3,
+  // Deck 1 -> Deck 2 vertical / perimeter-routed optical buses (V-07 fix: zero diagonal deck piercing)
+  obdToVmmFrom: [-2.9, -1.56, -0.45] as Vec3,
+  obdToVmmTo: [-2.9, -0.22, -0.45] as Vec3,
 
-  netToJailerFrom: [1.35, -2.42, 1.8] as Vec3,
-  netToJailerTo: [0.35, -0.2, 1.45] as Vec3,
+  xfsToVmmFrom: [2.75, -1.78, -1.35] as Vec3,
+  xfsToVmmWaypoints: [
+    [2.75, -0.92, -1.35] as Vec3,
+    [-0.55, -0.92, -1.35] as Vec3,
+  ],
+  xfsToVmmTo: [-0.55, -0.22, -1.1] as Vec3,
+
+  netToJailerFrom: [1.25, -2.35, 1.85] as Vec3,
+  netToJailerWaypoints: [
+    [0.35, -2.35, 1.85] as Vec3,
+    [0.35, -0.92, 1.85] as Vec3,
+  ],
+  netToJailerTo: [0.35, -0.22, 1.55] as Vec3,
 
   // Deck 2 horizontal API socket: Firecracker VMM -> VirtIO Balloon
   vmmToBalloonFrom: [0.62, 0.44, 0] as Vec3,
@@ -107,8 +117,9 @@ function useEntityInteraction(entityId: string) {
 
   return useMemo(
     () => ({
-      onClick: (e: { stopPropagation: () => void }) => {
+      onClick: (e: { stopPropagation: () => void; delta?: number }) => {
         e.stopPropagation();
+        if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
         selectEntity(entityId);
       },
       onPointerOver: (e: { stopPropagation: () => void }) => {
@@ -200,9 +211,9 @@ const GlassDeck: React.FC<GlassDeckProps> = ({
         </mesh>
       ))}
 
-      {/* Subtle side deck index badge along left-rear margin */}
+      {/* V-02 fix: Left outer-wing deck ruler badge (never overlaps center modules) */}
       {showLabels && (
-        <SpatialTag position={[-w / 2 - 0.15, h / 2 + 0.12, -d / 2 + 0.15]}>
+        <SpatialTag position={[-w / 2 - 1.15, h / 2 + 0.08, 0]} zIndex={8}>
           <div
             className="spatial-label compact"
             style={{
@@ -583,7 +594,7 @@ const VirtioDriverModules: React.FC<VirtioDriverModulesProps> = ({
     },
     {
       name: 'virtio-net',
-      sub: 'tap0 L2/L3',
+      sub: 'vmtap0 L2/L3',
       x: 0.95,
       category: 'network',
       hot: kernelActive,
@@ -876,7 +887,7 @@ const VirtioBalloonChamber: React.FC<VirtioBalloonChamberProps> = ({
 
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    const speed = useAppStore.getState().scenarioSpeed;
+    const speed = 1;
     const alpha = 1 - Math.exp(-5.8 * Math.min(delta, 0.05));
     const state = reclaimStateRef.current;
 
@@ -1346,9 +1357,9 @@ const OverlayBDStack: React.FC<OverlayBDStackProps> = ({
         );
       })}
 
-      {/* Floating Spatial Label for OverlayBD 4-Layer Stack */}
+      {/* V-02 fix: Anchor OverlayBD label on front-left outer edge so it never drifts into Deck 2 Jailer */}
       {showLabels && (
-        <SpatialTag position={[0, -1.04, -0.35]}>
+        <SpatialTag position={[-0.75, -1.62, 1.42]}>
           <div
             className="spatial-label"
             style={{
@@ -1371,7 +1382,7 @@ const OverlayBDStack: React.FC<OverlayBDStackProps> = ({
                   display: 'inline-block',
                 }}
               />
-              <span>OverlayBD 4-Layer Stack</span>
+              <span>OverlayBD 4-Layer (OCI)</span>
               {hasDirtyHighlight && (
                 <span
                   className="mono"
@@ -1383,12 +1394,12 @@ const OverlayBDStack: React.FC<OverlayBDStackProps> = ({
                     color: tokens.status.dirty,
                   }}
                 >
-                  {dirtyBlocksMode === 'rootfs-only' ? 'SEEK_DATA 稀疏脏块' : 'FULL DIRTY'}
+                  {dirtyBlocksMode === 'rootfs-only' ? 'overlaybd-commit' : 'FULL / DIFF'}
                 </span>
               )}
             </div>
             <div className="spatial-label-sub" style={{ color: tokens.scene.labelSubtext }}>
-              Base OS RO → Runtime RO → Execd → Writable Upper
+              1MiB Range (p2p=false) · LSMT Hybrid Upper
             </div>
           </div>
         </SpatialTag>
@@ -1500,10 +1511,10 @@ const DartChunkCluster: React.FC<DartChunkClusterProps> = ({
             }}
           >
             <div className="spatial-label-title" style={{ color: cat.primary }}>
-              DART P2P
+              DART P2P (Native S3)
             </div>
             <div className="spatial-label-sub" style={{ color: tokens.scene.labelSubtext }}>
-              4MiB Chunks
+              4MiB Swarm → XFS Cache
             </div>
           </div>
         </SpatialTag>
@@ -1578,7 +1589,7 @@ const XfsReflinkCowMap: React.FC<XfsReflinkCowMapProps> = ({
   activeRef.current = isHighlighted || hasDirty;
 
   useFrame(({ clock }) => {
-    const speed = useAppStore.getState().scenarioSpeed;
+    const speed = 1;
     const t = clock.getElapsedTime() * (activeRef.current ? 0.65 * speed : 0.25);
 
     for (let i = 0; i < arcData.length; i++) {
@@ -1731,7 +1742,7 @@ const XfsReflinkCowMap: React.FC<XfsReflinkCowMapProps> = ({
 };
 
 /* ============================================================================
- * 9. Deck 1 Right-Front: Private Network Slot (tap0 -> veth -> netns)
+ * 9. Deck 1 Right-Front: Private Network Slot (vmtap0 -> veth -> netns)
  * ========================================================================== */
 
 interface PrivateNetSlotProps {
@@ -1764,9 +1775,9 @@ const PrivateNetSlot: React.FC<PrivateNetSlotProps> = ({
   activeRef.current = isHighlighted;
 
   useFrame(({ clock }) => {
-    const speed = useAppStore.getState().scenarioSpeed;
+    const speed = 1;
     const t = clock.getElapsedTime() * (activeRef.current ? 1.15 * speed : 0.48);
-    // Travel smoothly along X from tap0 (-1.35) -> veth (0) -> netns (+1.35) -> outbound (+2.25)
+    // Travel smoothly along X from vmtap0 (-1.35) -> veth (0) -> netns (+1.35) -> outbound (+2.25)
     for (let i = 0; i < 3; i++) {
       const m = packetRefs.current[i];
       if (!m) continue;
@@ -1776,7 +1787,7 @@ const PrivateNetSlot: React.FC<PrivateNetSlotProps> = ({
   });
 
   const nodes = [
-    { label: 'tap0', x: -1.35, color: cat.primary },
+    { label: 'vmtap0', x: -1.35, color: cat.primary },
     { label: 'veth', x: 0, color: cat.primary },
     { label: 'netns', x: 1.35, color: tokens.categories.dataplane.primary },
   ];
@@ -1796,7 +1807,7 @@ const PrivateNetSlot: React.FC<PrivateNetSlotProps> = ({
         <Edges color={isHighlighted ? cat.primary : cat.edge} />
       </mesh>
 
-      {/* tap0 -> veth -> netns optical bridge nodes */}
+      {/* vmtap0 -> veth -> netns optical bridge nodes */}
       {nodes.map((node) => (
         <group key={node.label} position={[node.x, -0.04, 0]}>
           <mesh castShadow {...interaction}>
@@ -1821,7 +1832,7 @@ const PrivateNetSlot: React.FC<PrivateNetSlotProps> = ({
         </group>
       ))}
 
-      {/* Horizontal optical fiber rail connecting tap0 -> veth -> netns -> Egress exit */}
+      {/* Horizontal optical fiber rail connecting vmtap0 -> veth -> netns -> Egress exit */}
       <mesh position={[0.45, -0.02, 0]} rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
         <cylinderGeometry args={[0.042, 0.042, 3.7, 10]} />
         <meshStandardMaterial
@@ -1901,7 +1912,7 @@ const PrivateNetSlot: React.FC<PrivateNetSlotProps> = ({
               </span>
             </div>
             <div className="spatial-label-sub" style={{ color: tokens.scene.labelSubtext }}>
-              tap0 → veth → netns · Prewarmed Slot
+              vmtap0 → veth → netns · MAC 02:00:00:00:00:02
             </div>
           </div>
         </SpatialTag>
@@ -1937,7 +1948,9 @@ const L3MicroVMStage: React.FC = () => {
     };
   }, []);
 
-  const storageFlowActive = activeFlows.has('l3-storage-vmm');
+  const ublkFlowActive = activeFlows.has('l3-ublk-vmm') || activeFlows.has('l3-storage-vmm');
+  const xfsFlowActive = activeFlows.has('l3-xfs-vmm') || activeFlows.has('l3-storage-vmm');
+  const dartXfsFlowActive = activeFlows.has('l3-dart-xfs') || activeEntities.has('dart-p2p');
   const vmmKernelFlowActive = activeFlows.has('l3-vmm-kernel');
   const kernelExecdFlowActive = activeFlows.has('l3-kernel-execd');
   const memoryFlowActive = reclaimState !== 'idle';
@@ -1976,9 +1989,9 @@ const L3MicroVMStage: React.FC = () => {
         position={POS.guestExecd}
         size={POS.guestExecdSize}
         category="dataplane"
-        title="execd"
-        subtitle="PID 1 Init / SSE / PTY / FS Watch"
-        badgeText="PID 1"
+        title="execd & sandbox-init (sh)"
+        subtitle="PID 1: /usr/local/sbin/sandbox-init → execd :44772"
+        badgeText=":44772"
         scenarioActive={activeEntities.has('guest-execd')}
       >
         {/* Subtle internal workload sub-service strips (SSE / PTY / FS Watch / Agent) */}
@@ -2033,6 +2046,7 @@ const L3MicroVMStage: React.FC = () => {
         title="Guest Linux Kernel"
         subtitle="ext4 · Page Cache · VirtIO Bus"
         badgeText="fsb-guest-control"
+        labelOffset={[0, 0.72, -1.8]}
         scenarioActive={activeEntities.has('guest-kernel-virtio')}
       >
         <VirtioDriverModules
@@ -2113,13 +2127,13 @@ const L3MicroVMStage: React.FC = () => {
         y={DECK_SPECS.deck1.y}
         size={DECK_SPECS.deck1.size}
         deckCode="DECK 01"
-        deckTitle="OverlayBD / XFS Reflink & Private Net"
+        deckTitle="OCI OverlayBD | Native S3 XFS | vmtap0"
         accentCategory="storage"
         tokens={tokens}
         showLabels={showLabels}
       />
 
-      {/* Left Zone: OverlayBD 4-layer stack + /dev/ublkb* + DART 4MiB Chunks */}
+      {/* Left Zone: Path A — OCI / OverlayBD 4-layer stack + /dev/ublkb* (independent of DART) */}
       <OverlayBDStack
         dirtyBlocksMode={dirtyBlocksMode}
         scenarioActive={activeEntities.has('overlaybd-ublkd')}
@@ -2133,27 +2147,28 @@ const L3MicroVMStage: React.FC = () => {
         size={POS.ublkBridgeSize}
         category="storage"
         title="/dev/ublkb*"
-        subtitle="io_uring · USER_RECOVERY"
+        subtitle="io_uring · OCI 1MiB · USER_RECOVERY"
         compactLabel
         scenarioActive={activeEntities.has('host-ublk-devices')}
       />
 
+      {/* Right-Rear Zone: Path B — Native S3 DART P2P 4MiB -> XFS Reflink COW (FICLONE) */}
       <DartChunkCluster
         scenarioActive={activeEntities.has('dart-p2p')}
-        storageFlowActive={storageFlowActive}
+        storageFlowActive={dartXfsFlowActive}
         tokens={tokens}
         showLabels={showLabels}
       />
 
-      {/* Right Zone: XFS Reflink COW Block Map + Private Network Slot */}
       <XfsReflinkCowMap
         dirtyBlocksMode={dirtyBlocksMode}
         scenarioActive={activeEntities.has('host-xfs-reflink')}
-        storageFlowActive={storageFlowActive}
+        storageFlowActive={xfsFlowActive}
         tokens={tokens}
         showLabels={showLabels}
       />
 
+      {/* Right-Front Zone: Private Network Slot (vmtap0 -> veth -> netns) */}
       <PrivateNetSlot
         scenarioActive={activeEntities.has('prewarmed-net-slots')}
         netFlowActive={vmmKernelFlowActive}
@@ -2162,58 +2177,55 @@ const L3MicroVMStage: React.FC = () => {
       />
 
       {/* ===================== INTER-DECK & INTRA-DECK OPTICAL CONDUITS ===================== */}
-      {/* Deck 1 Intra-Storage: DART 4MiB -> /dev/ublkb* -> OverlayBD */}
-      <DataConduit
-        from={CONDUIT_ANCHORS.dartToUblkFrom}
-        to={CONDUIT_ANCHORS.dartToUblkTo}
-        category="network"
-        arcHeight={0.18}
-        bidirectional
-        active={storageFlowActive || activeEntities.has('dart-p2p')}
-        pulseCount={2}
-        radius={0.036}
-      />
+      {/* Path A (OCI): /dev/ublkb* <-> OverlayBD -> Deck 2 Firecracker VMM */}
       <DataConduit
         from={CONDUIT_ANCHORS.ublkToObdFrom}
         to={CONDUIT_ANCHORS.ublkToObdTo}
         category="storage"
         arcHeight={0.22}
         bidirectional
-        active={storageFlowActive || activeEntities.has('host-ublk-devices')}
+        active={ublkFlowActive || activeEntities.has('host-ublk-devices')}
         pulseCount={2}
         radius={0.038}
       />
-
-      {/* Deck 1 OverlayBD/ublk -> Deck 2 Firecracker VMM */}
       <DataConduit
         from={CONDUIT_ANCHORS.obdToVmmFrom}
         to={CONDUIT_ANCHORS.obdToVmmTo}
         category="storage"
         arcHeight={0}
         bidirectional
-        active={storageFlowActive}
+        active={ublkFlowActive}
         pulseCount={3}
         radius={0.048}
       />
 
-      {/* Deck 1 XFS Reflink -> Deck 2 Firecracker VMM */}
+      {/* Path B (Native S3): DART P2P 4MiB -> XFS Reflink -> Perimeter-Routed to Deck 2 VMM (V-07) */}
+      <DataConduit
+        from={CONDUIT_ANCHORS.dartToXfsFrom}
+        to={CONDUIT_ANCHORS.dartToXfsTo}
+        category="network"
+        arcHeight={0.18}
+        active={dartXfsFlowActive}
+        pulseCount={2}
+        radius={0.036}
+      />
       <DataConduit
         from={CONDUIT_ANCHORS.xfsToVmmFrom}
         to={CONDUIT_ANCHORS.xfsToVmmTo}
+        waypoints={CONDUIT_ANCHORS.xfsToVmmWaypoints}
         category="storage"
-        arcHeight={0.32}
         bidirectional
-        active={storageFlowActive}
+        active={xfsFlowActive}
         pulseCount={3}
-        radius={0.046}
+        radius={0.044}
       />
 
-      {/* Deck 1 Private Net Slot -> Deck 2 Jailer / VMM */}
+      {/* Private Net Slot (vmtap0) -> Perimeter-Routed to Deck 2 Jailer / VMM (V-07) */}
       <DataConduit
         from={CONDUIT_ANCHORS.netToJailerFrom}
         to={CONDUIT_ANCHORS.netToJailerTo}
+        waypoints={CONDUIT_ANCHORS.netToJailerWaypoints}
         category="network"
-        arcHeight={0.24}
         bidirectional
         active={vmmKernelFlowActive}
         pulseCount={3}
@@ -2239,7 +2251,7 @@ const L3MicroVMStage: React.FC = () => {
         category="vm"
         arcHeight={0}
         bidirectional
-        active={vmmKernelFlowActive || storageFlowActive}
+        active={vmmKernelFlowActive || ublkFlowActive || xfsFlowActive}
         pulseCount={3}
         radius={0.045}
       />

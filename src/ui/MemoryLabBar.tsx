@@ -15,6 +15,8 @@ export const MemoryLabBar: React.FC = () => {
   const memoryWatermarkPct = useAppStore((s) => s.memoryWatermarkPct);
   const reclaimerEnabled = useAppStore((s) => s.reclaimerEnabled);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
+  const selectedEntityId = useAppStore((s) => s.selectedEntityId);
+  const leftPanel = useAppStore((s) => s.leftPanel);
 
   const setMemoryLabOpen = useAppStore((s) => s.setMemoryLabOpen);
   const setMemoryWatermarkPct = useAppStore((s) => s.setMemoryWatermarkPct);
@@ -34,21 +36,28 @@ export const MemoryLabBar: React.FC = () => {
         ? tokens.status.reclaiming
         : tokens.status.healthy;
 
+  const inspectorOpen = Boolean(selectedEntityId);
+  const leftOpen = !inspectorOpen && leftPanel !== 'none';
+
   return (
     <div
       className="hud-glass"
       style={{
         position: 'fixed',
-        bottom: activeScenarioId ? 136 : 56,
-        left: '50%',
-        transform: 'translateX(-50%)',
+        bottom: activeScenarioId ? 156 : 56,
+        left: inspectorOpen ? 14 : leftOpen ? 312 : '50%',
+        transform: inspectorOpen || leftOpen ? 'none' : 'translateX(-50%)',
         zIndex: 41,
         borderRadius: 12,
         padding: '8px 14px',
         display: 'flex',
         alignItems: 'center',
         gap: 12,
-        maxWidth: 'calc(100vw - 28px)',
+        maxWidth: inspectorOpen
+          ? 'calc(100vw - 392px)'
+          : leftOpen
+            ? 'calc(100vw - 326px)'
+            : 'calc(100vw - 28px)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>

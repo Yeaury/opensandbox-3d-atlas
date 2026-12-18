@@ -1,15 +1,18 @@
 import type { CameraPreset, ZoomLevel } from '../schema/types';
 
 /**
- * Frozen spatial contract matching plans/3d-architecture-twin-spec.md.
- * Centered symmetrically for the full-bleed 98% canvas viewport.
+ * Spatial contract calibrated via AABB verification (Review #01 fixes V-01..V-07, O-01):
+ * - All L0 control blocks sit flush on the North Deck top surface (y = 4.025).
+ * - All L1 front DaemonSet blocks (including osb-nodeagent) sit flush on a supported Glass Mezzanine (y = 1.45).
+ * - L2 Fastlet Pod places PodCgroup Reclaimer & 3D WatermarkGauge in unobstructed front viewing bays.
+ * - L3 Deck 1 cleanly separates OCI/OverlayBD (left) and Native S3 DART + XFS Reflink (right-rear).
  */
 
 export const NODE_A_ORIGIN: [number, number, number] = [-8.2, 0, 5.5];
 export const NODE_B_ORIGIN: [number, number, number] = [8.2, 0, 5.5];
 
 /** Local center of primary Fastlet Pod #1 inside Node A */
-export const FASTLET_1_LOCAL: [number, number, number] = [-2.2, 3.6, -1.4];
+export const FASTLET_1_LOCAL: [number, number, number] = [-2.2, 3.55, -1.4];
 
 /** World center of primary Fastlet Pod #1 */
 export const FASTLET_1_WORLD: [number, number, number] = [
@@ -23,39 +26,54 @@ export interface BoxSpec {
   size: [number, number, number];
 }
 
+/** L0 North Control Deck top surface = 3.8 + 0.45 / 2 = 4.025; every block sits flush at y_bottom = 4.025 */
+export const L0_DECK_TOP_Y = 4.025;
+
 export const L0_CONTROL_BOXES: Record<string, BoxSpec> = {
-  'sdk-clients': { pos: [-12.2, 4.9, -15.0], size: [4.8, 1.4, 2.2] },
-  'osb-server': { pos: [-6.2, 5.2, -13.0], size: [5.2, 2.0, 3.6] },
-  'osb-ingress': { pos: [-12.2, 4.9, -11.2], size: [4.8, 1.5, 2.6] },
-  'k8s-apiserver': { pos: [0.0, 5.4, -13.2], size: [4.6, 2.4, 3.4] },
-  'osb-k8s-operator': { pos: [0.0, 4.8, -9.8], size: [4.4, 1.2, 2.0] },
-  'fsb-fastpath': { pos: [6.2, 5.2, -14.2], size: [5.2, 1.9, 2.8] },
-  'fsb-reconcilers': { pos: [6.2, 4.9, -10.5], size: [5.2, 1.4, 2.6] },
-  'artifact-registry': { pos: [12.2, 5.2, -12.5], size: [4.6, 2.2, 5.4] },
+  'sdk-clients': { pos: [-12.4, L0_DECK_TOP_Y + 0.7, -15.2], size: [4.6, 1.4, 2.2] },
+  'osb-ingress': { pos: [-12.4, L0_DECK_TOP_Y + 0.7, -12.4], size: [4.6, 1.4, 2.2] },
+  'fsb-sandbox-proxy': { pos: [-12.4, L0_DECK_TOP_Y + 0.65, -9.6], size: [4.6, 1.3, 2.2] },
+  'osb-server': { pos: [-6.4, L0_DECK_TOP_Y + 1.0, -13.0], size: [5.0, 2.0, 3.8] },
+  'k8s-apiserver': { pos: [0.0, L0_DECK_TOP_Y + 1.15, -13.6], size: [4.6, 2.3, 3.4] },
+  'osb-k8s-operator': { pos: [0.0, L0_DECK_TOP_Y + 0.65, -9.8], size: [4.4, 1.3, 2.2] },
+  'fsb-fastpath': { pos: [6.4, L0_DECK_TOP_Y + 0.95, -14.3], size: [5.0, 1.9, 2.8] },
+  'fsb-reconcilers': { pos: [6.4, L0_DECK_TOP_Y + 0.7, -10.4], size: [5.0, 1.4, 2.6] },
+  'artifact-registry': { pos: [12.4, L0_DECK_TOP_Y + 1.1, -12.5], size: [4.6, 2.2, 5.4] },
 };
+
+/** L1 DaemonSet mezzanine top surface = 1.45; all 5 node daemons sit flush on it */
+export const L1_MEZZANINE_TOP_Y = 1.45;
 
 export const L1_NODE_LOCAL_BOXES: Record<string, BoxSpec> = {
-  'host-kvm': { pos: [-4.6, 0.65, -2.2], size: [3.6, 0.9, 4.6] },
-  'host-xfs-reflink': { pos: [0.0, 0.65, -2.2], size: [4.4, 0.9, 4.6] },
-  'host-ublk-devices': { pos: [4.6, 0.65, -2.2], size: [3.6, 0.9, 4.6] },
-  'host-net-stack': { pos: [0.0, 0.45, 2.8], size: [12.2, 0.5, 3.2] },
-  'runtime-agent': { pos: [-4.4, 2.05, 3.1], size: [3.2, 1.1, 2.4] },
-  'overlaybd-ublkd': { pos: [-1.1, 2.05, 3.1], size: [3.0, 1.1, 2.4] },
-  'dart-p2p': { pos: [2.1, 2.05, 3.1], size: [2.8, 1.1, 2.4] },
-  'node-janitor': { pos: [5.0, 2.05, 3.1], size: [2.4, 1.1, 2.4] },
+  'host-kvm': { pos: [-4.6, 0.5, -2.2], size: [3.6, 0.8, 4.6] },
+  'host-xfs-reflink': { pos: [0.0, 0.5, -2.2], size: [4.4, 0.8, 4.6] },
+  'host-ublk-devices': { pos: [4.6, 0.5, -2.2], size: [3.6, 0.8, 4.6] },
+  'host-net-stack': { pos: [0.0, 0.35, 3.0], size: [12.6, 0.5, 3.4] },
+  'runtime-agent': { pos: [-4.95, L1_MEZZANINE_TOP_Y + 0.525, 3.1], size: [2.3, 1.05, 2.2] },
+  'overlaybd-ublkd': { pos: [-2.45, L1_MEZZANINE_TOP_Y + 0.525, 3.1], size: [2.3, 1.05, 2.2] },
+  'dart-p2p': { pos: [0.05, L1_MEZZANINE_TOP_Y + 0.525, 3.1], size: [2.3, 1.05, 2.2] },
+  'osb-nodeagent': { pos: [2.55, L1_MEZZANINE_TOP_Y + 0.525, 3.1], size: [2.3, 1.05, 2.2] },
+  'node-janitor': { pos: [4.95, L1_MEZZANINE_TOP_Y + 0.525, 3.1], size: [2.1, 1.05, 2.2] },
   'fastlet-pod-1': { pos: FASTLET_1_LOCAL, size: [7.6, 4.2, 5.8] },
-  'fastlet-pod-2': { pos: [4.2, 2.8, -2.6], size: [4.0, 2.6, 3.0] },
-  'container-sandbox-pod': { pos: [4.2, 2.8, 0.4], size: [4.0, 2.6, 2.4] },
+  'fastlet-pod-2': { pos: [4.2, 2.75, -2.7], size: [4.0, 2.6, 2.8] },
+  'container-sandbox-pod': { pos: [4.2, 2.75, 0.35], size: [4.0, 2.6, 2.5] },
 };
 
+/**
+ * L2 Fastlet Pod #1 layout (V-03 fix):
+ * Front-facing stepped terrace puts podcgroup-reclaimer (front-top-left), shared-egress (front-bottom-left),
+ * and the 3D WatermarkGauge (front-center open gallery at [-0.78, -0.05, +1.95]) 100% unobstructed from L2 camera!
+ */
 export const L2_FASTLET_LOCAL_BOXES: Record<string, BoxSpec> = {
-  'fastlet-core': { pos: [-2.3, 0.9, -1.2], size: [2.1, 1.6, 2.8] },
-  'podcgroup-reclaimer': { pos: [-2.3, -0.9, -1.2], size: [2.1, 1.6, 2.8] },
-  'fastlet-proxy': { pos: [-2.3, 0.9, 1.5], size: [2.1, 1.4, 2.0] },
-  'shared-egress': { pos: [-2.3, -0.9, 1.5], size: [2.1, 1.5, 2.0] },
-  'prewarmed-net-slots': { pos: [1.4, -1.65, 0.0], size: [4.0, 0.45, 5.0] },
-  'fcvm-rack': { pos: [1.4, 0.25, 0.0], size: [4.0, 3.1, 4.8] },
+  'fastlet-core': { pos: [-2.45, 0.95, -1.45], size: [2.0, 1.45, 2.3] },
+  'fastlet-proxy': { pos: [-2.45, -0.95, -1.45], size: [2.0, 1.45, 2.3] },
+  'podcgroup-reclaimer': { pos: [-2.45, 0.92, 1.35], size: [2.0, 1.4, 2.2] },
+  'shared-egress': { pos: [-2.45, -0.95, 1.35], size: [2.0, 1.45, 2.2] },
+  'prewarmed-net-slots': { pos: [1.65, -1.65, -0.1], size: [3.8, 0.45, 4.8] },
+  'fcvm-rack': { pos: [1.65, 0.25, -0.1], size: [3.8, 3.1, 4.8] },
 };
+
+export const L2_WATERMARK_GAUGE_LOCAL: [number, number, number] = [-0.78, -0.05, 1.95];
 
 export const L3_DECK_Y = {
   guestUserspace: 4.2,
@@ -71,37 +89,38 @@ export const L3_ENTITY_ANCHORS: Record<string, [number, number, number]> = {
   'jailer-cage': [-1.5, 0.48, 0],
   'firecracker-vmm': [-1.7, 0.42, 0],
   'podcgroup-reclaimer': [3.0, 0.55, 0],
-  'overlaybd-ublkd': [-2.8, -2.25, -0.6],
-  'host-ublk-devices': [-2.8, -2.55, 2.35],
-  'dart-p2p': [-0.5, -2.55, 2.35],
-  'host-xfs-reflink': [2.7, -2.55, -1.1],
-  'prewarmed-net-slots': [2.7, -2.55, 1.8],
+  'overlaybd-ublkd': [-2.9, -2.2, -0.5],
+  'host-ublk-devices': [-2.9, -2.5, 2.3],
+  'dart-p2p': [0.55, -2.5, -1.35],
+  'host-xfs-reflink': [3.1, -2.5, -1.35],
+  'prewarmed-net-slots': [2.6, -2.5, 1.85],
 };
 
+/** Camera presets calibrated so 100% of labels stay comfortably inside the HUD safe zone at 1440x900 & 1280x800 */
 export const CAMERA_PRESETS: Record<ZoomLevel, CameraPreset> = {
   L0: {
-    position: [0, 27.5, 42.0],
-    target: [0, 2.0, -2.2],
+    position: [0, 29.0, 44.5],
+    target: [0, 2.1, -2.8],
     label: 'L0 · 集群与控制面全景',
-    subtitle: 'OSB 控制面 · FSB FastPath/Reconcilers · 双节点 DART P2P 拓扑',
+    subtitle: 'OSB 控制面 · FSB FastPath/Reconcilers/SandboxProxy · 双节点 DART P2P 拓扑',
   },
   L1: {
-    position: [NODE_A_ORIGIN[0] + 12.6, 13.0, NODE_A_ORIGIN[2] + 18.6],
-    target: [NODE_A_ORIGIN[0], 2.4, NODE_A_ORIGIN[2] + 0.1],
+    position: [NODE_A_ORIGIN[0] + 14.5, 15.2, NODE_A_ORIGIN[2] + 22.0],
+    target: [NODE_A_ORIGIN[0], 2.7, NODE_A_ORIGIN[2] + 0.2],
     label: 'L1 · 裸金属宿主机 X 光剖面',
-    subtitle: 'KVM / XFS Reflink / ublk 底座 · firecracker-runtime DaemonSet · Fastlet & Container Pods',
+    subtitle: 'KVM / XFS / ublk 底座 · firecracker-runtime & NodeAgent · Fastlet & Container Pods',
   },
   L2: {
-    position: [FASTLET_1_WORLD[0] + 8.4, FASTLET_1_WORLD[1] + 6.0, FASTLET_1_WORLD[2] + 11.2],
-    target: [FASTLET_1_WORLD[0], FASTLET_1_WORLD[1] + 0.1, FASTLET_1_WORLD[2]],
+    position: [FASTLET_1_WORLD[0] + 8.8, FASTLET_1_WORLD[1] + 6.4, FASTLET_1_WORLD[2] + 11.8],
+    target: [FASTLET_1_WORLD[0] - 0.15, FASTLET_1_WORLD[1] + 0.1, FASTLET_1_WORLD[2] + 0.25],
     label: 'L2 · Fastlet Pod 内部解剖',
-    subtitle: '原子准入 · podcgroup & L1 软回收 · Shared Egress · 高密度 FCVM 刀片阵列',
+    subtitle: '原子准入 · podcgroup 3D 水位柱 & L1 软回收 · Shared Egress · 高密度 FCVM 阵列',
   },
   L3: {
-    position: [15.0, 7.2, 18.5],
-    target: [0, 0.5, 0],
+    position: [17.4, 9.2, 22.8],
+    target: [0, 1.05, 0],
     label: 'L3 · 单台 FCVM & OverlayBD 显微爆炸台',
-    subtitle: 'Guest Execd & 内存分区 · VirtIO 内核 · Jailer/Balloon · OverlayBD/ublk/XFS Reflink',
+    subtitle: 'Guest Execd & RAM · VirtIO 内核 · Jailer/Balloon · OCI OverlayBD vs Native S3 XFS',
   },
 };
 
@@ -120,9 +139,21 @@ export function getWorldEntityAnchor(entityId: string): [number, number, number]
   }
   if (entityId === 'node-a') return [NODE_A_ORIGIN[0], 2.5, NODE_A_ORIGIN[2]];
   if (entityId === 'node-b') return [NODE_B_ORIGIN[0], 2.5, NODE_B_ORIGIN[2]];
-  if (entityId === 'node-b-dart') return [NODE_B_ORIGIN[0] - 2.1, 2.05, NODE_B_ORIGIN[2] + 3.1];
+  if (entityId === 'node-b-dart') return [NODE_B_ORIGIN[0] - 2.1, 2.2, NODE_B_ORIGIN[2] + 3.1];
   if (entityId === 'node-b-fastlet') return [NODE_B_ORIGIN[0] - 1.5, 3.4, NODE_B_ORIGIN[2] - 1.2];
   return [0, 2, 0];
+}
+
+/** Check whether an entity can be focused directly within the active level without forcing a level jump */
+export function hasAnchorInLevel(entityId: string, level: ZoomLevel): boolean {
+  if (level === 'L3') return Boolean(L3_ENTITY_ANCHORS[entityId]);
+  return Boolean(
+    L0_CONTROL_BOXES[entityId] ||
+      L1_NODE_LOCAL_BOXES[entityId] ||
+      L2_FASTLET_LOCAL_BOXES[entityId] ||
+      entityId === 'node-a' ||
+      entityId === 'node-b',
+  );
 }
 
 /** Focus camera tightly on any selected entity so user can orbit 360° around that exact module */
@@ -131,10 +162,10 @@ export function getEntityFocusCamera(
   level: ZoomLevel,
 ): { position: [number, number, number]; target: [number, number, number] } {
   if (level === 'L3') {
-    const t = L3_ENTITY_ANCHORS[entityId] ?? [0, 0.5, 0];
+    const t = L3_ENTITY_ANCHORS[entityId] ?? [0, 0.7, 0];
     return {
       target: t,
-      position: [t[0] + 6.4, t[1] + 3.2, t[2] + 7.6],
+      position: [t[0] + 6.8, t[1] + 3.4, t[2] + 8.2],
     };
   }
   const t = getWorldEntityAnchor(entityId);
@@ -151,7 +182,6 @@ export function getEngineeringViewCamera(
   level: ZoomLevel,
 ): { position: [number, number, number]; target: [number, number, number] } {
   if (level === 'L0') {
-    // Full L0 cluster spans X:[-15, +15] (30u), Z:[-17.1, +10.8] (27.9u), center Z = -3.15
     const cx = 0;
     const cy = 2.2;
     const cz = -3.15;
@@ -161,7 +191,6 @@ export function getEngineeringViewCamera(
   }
 
   if (level === 'L1') {
-    // Worker Node A spans 13.6 x 6.8 x 10.6 centered at NODE_A_ORIGIN
     const [cx, , cz] = NODE_A_ORIGIN;
     const cy = 2.6;
     if (view === 'top') return { target: [cx, 2.0, cz], position: [cx, 35.5, cz + 0.05] };
@@ -170,14 +199,13 @@ export function getEngineeringViewCamera(
   }
 
   if (level === 'L2') {
-    // Fastlet Pod #1 spans 7.6 x 4.2 x 5.8 centered at FASTLET_1_WORLD
     const [cx, cy, cz] = FASTLET_1_WORLD;
     if (view === 'top') return { target: [cx, cy, cz], position: [cx, cy + 20.5, cz + 0.04] };
     if (view === 'front') return { target: [cx, cy, cz], position: [cx, cy + 2.2, cz + 17.5] };
     return { target: [cx, cy, cz], position: [cx + 17.5, cy + 2.2, cz] };
   }
 
-  // L3 MicroVM Exploded Stage spans 11.6 x 10.2 x 7.2 centered around [0, 0.7, 0]
+  // L3 MicroVM Exploded Stage
   if (view === 'top') return { target: [0, 0.5, 0], position: [0, 28.5, 0.04] };
   if (view === 'front') return { target: [0, 0.7, 0], position: [0, 2.5, 28] };
   return { target: [0, 0.7, 0], position: [28, 2.5, 0] };

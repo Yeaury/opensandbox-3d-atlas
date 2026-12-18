@@ -5,7 +5,7 @@ import { applyThemeCssVars } from './theme/tokens';
 import { useAppStore } from './store/useAppStore';
 import { SceneLighting } from './primitives/SceneLighting';
 import { CameraRig } from './primitives/CameraRig';
-import { SpatialTagLayer } from './primitives/SpatialTag';
+import { SpatialTagLayer, SpatialTagProjector } from './primitives/SpatialTag';
 import { L0ClusterScene } from './scenes/L0ClusterScene';
 import { L1NodeScene } from './scenes/L1NodeScene';
 import { L2FastletScene } from './scenes/L2FastletScene';
@@ -23,6 +23,7 @@ const WorldStage: React.FC = () => {
     <>
       <SceneLighting />
       <CameraRig />
+      <SpatialTagProjector />
       {level === 'L3' ? (
         <L3MicroVMScene />
       ) : (

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
 import { SpatialTag } from '../primitives/SpatialTag';
-import { FASTLET_1_LOCAL, L2_FASTLET_LOCAL_BOXES } from '../schema/spatial';
+import { FASTLET_1_LOCAL, L2_FASTLET_LOCAL_BOXES, L2_WATERMARK_GAUGE_LOCAL } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
@@ -11,33 +11,33 @@ import { ArchBlock } from '../primitives/ArchBlock';
 import { GlassChassis } from '../primitives/GlassChassis';
 import { DataConduit } from '../primitives/DataConduit';
 
-/** Referentially stable intra-Fastlet conduit endpoints (fastlet-pod-1 local coordinates) */
-const CONDUIT_RECLAIMER_FROM: [number, number, number] = [-1.25, -0.7, -0.9];
-const CONDUIT_RECLAIMER_TO: [number, number, number] = [0.35, 0.2, -0.85];
+/** Referentially stable intra-Fastlet conduit endpoints matching front-terrace L2 layout */
+const CONDUIT_RECLAIMER_FROM: [number, number, number] = [-1.45, 0.92, 1.35];
+const CONDUIT_RECLAIMER_TO: [number, number, number] = [-0.25, 0.65, 0.9];
 
-const CONDUIT_RACK_EGRESS_FROM: [number, number, number] = [0.35, -0.65, 1.35];
-const CONDUIT_RACK_EGRESS_TO: [number, number, number] = [-1.25, -0.85, 1.5];
+const CONDUIT_RACK_EGRESS_FROM: [number, number, number] = [-0.25, -0.75, 1.35];
+const CONDUIT_RACK_EGRESS_TO: [number, number, number] = [-1.45, -0.95, 1.35];
 
-const CONDUIT_PROXY_RACK_FROM: [number, number, number] = [-1.25, 0.95, 1.5];
-const CONDUIT_PROXY_RACK_TO: [number, number, number] = [0.15, 0.85, 1.35];
+const CONDUIT_PROXY_RACK_FROM: [number, number, number] = [-1.45, -0.85, -1.45];
+const CONDUIT_PROXY_RACK_TO: [number, number, number] = [-0.25, -0.45, -1.25];
 
-const CONDUIT_CORE_NET_FROM: [number, number, number] = [-1.25, 0.65, -1.2];
-const CONDUIT_CORE_NET_TO: [number, number, number] = [0.2, -1.45, -1.1];
+const CONDUIT_CORE_NET_FROM: [number, number, number] = [-1.45, 0.75, -1.45];
+const CONDUIT_CORE_NET_TO: [number, number, number] = [-0.1, -1.45, -1.2];
 
-/** Ledger slot grid offsets on top of fastlet-core ([2.1, 1.6, 2.8]) */
+/** Ledger slot grid offsets on top of fastlet-core ([2.0, 1.45, 2.3]) */
 const CORE_LEDGER_SLOTS: Array<{ x: number; z: number; kind: 'alloc' | 'reserve' | 'gate' }> = [
-  { x: -0.66, z: -0.68, kind: 'alloc' },
-  { x: -0.22, z: -0.68, kind: 'alloc' },
-  { x: 0.22, z: -0.68, kind: 'alloc' },
-  { x: 0.66, z: -0.68, kind: 'alloc' },
-  { x: -0.66, z: 0.08, kind: 'alloc' },
-  { x: -0.22, z: 0.08, kind: 'alloc' },
-  { x: 0.22, z: 0.08, kind: 'reserve' },
-  { x: 0.66, z: 0.08, kind: 'reserve' },
-  { x: -0.66, z: 0.84, kind: 'reserve' },
-  { x: -0.22, z: 0.84, kind: 'gate' },
-  { x: 0.22, z: 0.84, kind: 'gate' },
-  { x: 0.66, z: 0.84, kind: 'gate' },
+  { x: -0.62, z: -0.58, kind: 'alloc' },
+  { x: -0.21, z: -0.58, kind: 'alloc' },
+  { x: 0.21, z: -0.58, kind: 'alloc' },
+  { x: 0.62, z: -0.58, kind: 'alloc' },
+  { x: -0.62, z: 0.04, kind: 'alloc' },
+  { x: -0.21, z: 0.04, kind: 'alloc' },
+  { x: 0.21, z: 0.04, kind: 'reserve' },
+  { x: 0.62, z: 0.04, kind: 'reserve' },
+  { x: -0.62, z: 0.66, kind: 'reserve' },
+  { x: -0.21, z: 0.66, kind: 'gate' },
+  { x: 0.21, z: 0.66, kind: 'gate' },
+  { x: 0.62, z: 0.66, kind: 'gate' },
 ];
 
 /* ============================================================================
@@ -85,7 +85,7 @@ const CoreLedgerBars: React.FC<CoreLedgerBarsProps> = ({ reclaimState, scenarioA
   let gateIdx = 0;
 
   return (
-    <group position={[0, 0.83, 0]}>
+    <group position={[0, 0.75, 0]}>
       {CORE_LEDGER_SLOTS.map((slot, idx) => {
         const isGate = slot.kind === 'gate';
         const gIdx = isGate ? gateIdx++ : -1;
@@ -98,7 +98,7 @@ const CoreLedgerBars: React.FC<CoreLedgerBarsProps> = ({ reclaimState, scenarioA
 
         return (
           <mesh key={idx} position={[slot.x, 0, slot.z]}>
-            <boxGeometry args={[0.34, 0.05, 0.56]} />
+            <boxGeometry args={[0.31, 0.05, 0.48]} />
             <meshStandardMaterial
               ref={
                 isGate
@@ -132,11 +132,11 @@ interface WatermarkGaugeProps {
   showL2Labels: boolean;
 }
 
-const GAUGE_HEIGHT = 2.95;
-const GAUGE_FILL_MAX = 2.68;
+const GAUGE_HEIGHT = 3.1;
+const GAUGE_FILL_MAX = 2.82;
 const GAUGE_FILL_BOTTOM = -GAUGE_FILL_MAX / 2;
-const GAUGE_RADIUS = 0.21;
-const GAUGE_RING_RADIUS = 0.252;
+const GAUGE_RADIUS = 0.26;
+const GAUGE_RING_RADIUS = 0.31;
 
 const WatermarkGauge: React.FC<WatermarkGaugeProps> = ({
   effectiveWatermarkPct,
@@ -278,10 +278,10 @@ const WatermarkGauge: React.FC<WatermarkGaugeProps> = ({
         : `IDLE · ${statsPollingSec}s`;
 
   return (
-    <group position={[-0.93, -0.15, 0.15]}>
-      {/* Horizontal coupling manifold anchoring gauge to podcgroup-reclaimer */}
-      <mesh position={[-0.24, -0.75, -0.12]}>
-        <boxGeometry args={[0.24, 0.18, 0.22]} />
+    <group position={L2_WATERMARK_GAUGE_LOCAL}>
+      {/* Horizontal coupling manifold anchoring prominent front-center gauge to podcgroup-reclaimer */}
+      <mesh position={[-0.48, 0.92, -0.32]}>
+        <boxGeometry args={[0.52, 0.16, 0.22]} />
         <meshStandardMaterial
           color={tokens.categories.memory.surface}
           emissive={tokens.categories.memory.emissive}
@@ -667,7 +667,7 @@ const SharedEgressShield: React.FC<SharedEgressShieldProps> = ({ egressVerdict }
 };
 
 /* ============================================================================
- * 5. Pre-warmed netns / veth / tap0 Bus Bar Glowing Port Pins (InstancedMesh)
+ * 5. Pre-warmed netns / veth / vmtap0 Bus Bar Glowing Port Pins (InstancedMesh)
  * ========================================================================== */
 interface PrewarmedNetPinsProps {
   active: boolean;
@@ -682,16 +682,16 @@ const PrewarmedNetPins: React.FC<PrewarmedNetPinsProps> = ({ active }) => {
 
   const pins = useMemo(() => {
     const list: Array<{ pos: [number, number, number]; scale: [number, number, number]; phase: number }> = [];
-    // 8 glowing front edge transceiver pins along +Z face
+    // 8 glowing front edge transceiver pins flush with +Z face (size.z = 4.8 -> +2.4)
     for (let i = 0; i < 8; i++) {
-      const x = -1.54 + i * 0.44;
-      list.push({ pos: [x, 0.0, 2.52], scale: [0.14, 0.14, 0.06], phase: i * 0.55 });
+      const x = -1.47 + i * 0.42;
+      list.push({ pos: [x, 0.0, 2.42], scale: [0.14, 0.14, 0.06], phase: i * 0.55 });
     }
-    // 4 x 5 = 20 top socket pins feeding pre-warmed tap0 links upward to FCVMs
+    // 4 x 5 = 20 top socket pins feeding pre-warmed vmtap0 links upward to FCVMs
     for (let ix = 0; ix < 4; ix++) {
       for (let iz = 0; iz < 5; iz++) {
-        const x = -1.35 + ix * 0.9;
-        const z = -1.8 + iz * 0.9;
+        const x = -1.3 + ix * 0.86;
+        const z = -1.72 + iz * 0.86;
         list.push({ pos: [x, 0.245, z], scale: [0.12, 0.05, 0.12], phase: ix * 0.7 + iz * 0.45 });
       }
     }
@@ -812,7 +812,6 @@ const FcvmBladeRack: React.FC<FcvmBladeRackProps> = ({
   const hoveredId = useAppStore((s) => s.hoveredEntityId);
   const selectEntity = useAppStore((s) => s.selectEntity);
   const hoverEntity = useAppStore((s) => s.hoverEntity);
-  const setLevel = useAppStore((s) => s.setLevel);
 
   const tokens = THEME_TOKENS[theme];
   const rackBox = L2_FASTLET_LOCAL_BOXES['fcvm-rack'];
@@ -1309,7 +1308,6 @@ const FcvmBladeRack: React.FC<FcvmBladeRackProps> = ({
 export const L2FastletScene: React.FC = () => {
   const level = useAppStore((s) => s.level);
   const selectEntity = useAppStore((s) => s.selectEntity);
-  const setLevel = useAppStore((s) => s.setLevel);
 
   const {
     activeEntities,
@@ -1343,11 +1341,11 @@ export const L2FastletScene: React.FC = () => {
         title="Fastlet Pod #1 · 高密度 MicroVM 宿主舱"
         subtitle={
           level === 'L2'
-            ? '原子准入 · podcgroup 软回收 · Shared Egress · FCVM 阵列'
-            : '双击进入 L2 内部解剖'
+            ? '原子准入 · podcgroup 3D 水位柱 · Shared Egress · FCVM 阵列'
+            : '点击顶部 L2 切换内部解剖'
         }
         mode={level === 'L2' ? 'cutaway' : 'solid'}
-        showLabel={showL2Labels}
+        showLabel={level === 'L1' || level === 'L2'}
         onSelect={() => selectEntity('fastlet-core')}
       >
         {/* ===================== LEFT GOVERNANCE & PROXY BAYS ===================== */}
@@ -1423,7 +1421,7 @@ export const L2FastletScene: React.FC = () => {
           size={L2_FASTLET_LOCAL_BOXES['prewarmed-net-slots'].size}
           category="network"
           title="Pre-warmed Net Slots"
-          subtitle="netns / veth / tap0 预热母排"
+          subtitle="netns / veth / vmtap0 预热母排"
           compactLabel
           labelVisible={showL2Labels}
           scenarioActive={activeEntities.has('prewarmed-net-slots')}

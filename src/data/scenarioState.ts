@@ -32,14 +32,15 @@ export function useActiveScenarioVisuals(): ActiveScenarioVisuals {
     if (step?.balloonInflateRatio !== undefined) {
       balloonInflateRatio = step.balloonInflateRatio;
     } else if (reclaimerEnabled && effectiveWatermarkPct >= 75) {
-      // Map 75..92% watermark smoothly to 0.35..0.95 balloon inflation
-      balloonInflateRatio = Math.min(0.95, 0.35 + ((effectiveWatermarkPct - 75) / 17) * 0.6);
+      // SoftWatermark = 75% (Low=80% - 5%), TargetWatermark = 72% (Soft - 3%), Admission High = 90%
+      balloonInflateRatio = Math.min(0.95, 0.35 + ((effectiveWatermarkPct - 75) / 15) * 0.6);
     } else if (reclaimerEnabled && effectiveWatermarkPct >= 72) {
-      balloonInflateRatio = 0.25;
+      balloonInflateRatio = 0.24;
     }
 
+    // Matches FSB resourceadmission/observer.go HighWatermark=0.90 (90%) strictly
     const reclaimState: 'idle' | 'reclaiming' | 'pressure-gate' =
-      effectiveWatermarkPct >= 82
+      effectiveWatermarkPct >= 90
         ? 'pressure-gate'
         : reclaimerEnabled && (effectiveWatermarkPct >= 75 || balloonInflateRatio >= 0.35)
           ? 'reclaiming'

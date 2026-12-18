@@ -4,6 +4,7 @@ import { SpatialTag } from '../primitives/SpatialTag';
 import {
   FASTLET_1_WORLD,
   L0_CONTROL_BOXES,
+  L1_NODE_LOCAL_BOXES,
   NODE_A_ORIGIN,
   NODE_B_ORIGIN,
   getWorldEntityAnchor,
@@ -15,6 +16,45 @@ import { ArchBlock } from '../primitives/ArchBlock';
 import { GlassChassis } from '../primitives/GlassChassis';
 import { DataConduit } from '../primitives/DataConduit';
 
+/* Module-level constant endpoints (E-01 fix: zero per-render array reallocations / GPU leaks) */
+const P_SDK = getWorldEntityAnchor('sdk-clients');
+const P_OSB = getWorldEntityAnchor('osb-server');
+const P_INGRESS = getWorldEntityAnchor('osb-ingress');
+const P_SANDBOX_PROXY = getWorldEntityAnchor('fsb-sandbox-proxy');
+const P_K8S = getWorldEntityAnchor('k8s-apiserver');
+const P_FASTPATH = getWorldEntityAnchor('fsb-fastpath');
+const P_RECONCILERS = getWorldEntityAnchor('fsb-reconcilers');
+const P_REGISTRY = getWorldEntityAnchor('artifact-registry');
+
+const P_FASTLET1_TOP: [number, number, number] = [
+  FASTLET_1_WORLD[0],
+  FASTLET_1_WORLD[1] + 2.1,
+  FASTLET_1_WORLD[2],
+];
+const P_FASTLET1_PROXY: [number, number, number] = [
+  FASTLET_1_WORLD[0] - 2.45,
+  FASTLET_1_WORLD[1] - 0.5,
+  FASTLET_1_WORLD[2] - 1.45,
+];
+const P_NODE_B_FASTLET = getWorldEntityAnchor('node-b-fastlet');
+const P_NODE_B_DART_TOP: [number, number, number] = [
+  NODE_B_ORIGIN[0] - 2.1,
+  2.45,
+  NODE_B_ORIGIN[2] + 3.1,
+];
+
+// V-05 fix: anchor DART P2P arc directly onto Node A's real cyan dart-p2p block (x=+0.05), NOT red NodeJanitor!
+const P_NODE_A_DART_TOP: [number, number, number] = [
+  NODE_A_ORIGIN[0] + L1_NODE_LOCAL_BOXES['dart-p2p'].pos[0],
+  L1_NODE_LOCAL_BOXES['dart-p2p'].pos[1] + L1_NODE_LOCAL_BOXES['dart-p2p'].size[1] / 2 + 0.05,
+  NODE_A_ORIGIN[2] + L1_NODE_LOCAL_BOXES['dart-p2p'].pos[2],
+];
+const P_DART_MID_TAG: [number, number, number] = [
+  (P_NODE_A_DART_TOP[0] + P_NODE_B_DART_TOP[0]) * 0.5,
+  4.35,
+  P_NODE_A_DART_TOP[2],
+];
+
 interface L0ClusterSceneProps {
   children?: React.ReactNode;
 }
@@ -24,7 +64,6 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
   const theme = useAppStore((s) => s.theme);
   const showLabels = useAppStore((s) => s.showLabels);
   const selectEntity = useAppStore((s) => s.selectEntity);
-  const setLevel = useAppStore((s) => s.setLevel);
 
   const tokens = THEME_TOKENS[theme];
   const { activeEntities, activeFlows } = useActiveScenarioVisuals();
@@ -37,9 +76,9 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
     <group>
       {/* ===================== NORTH CONTROL PLANE DECK ===================== */}
       <group>
-        {/* Elevated Control Plane Platform */}
+        {/* Elevated Control Plane Platform (top surface = 4.025, all 9 blocks seated flush) */}
         <mesh position={[0, 3.8, -12.5]} receiveShadow>
-          <boxGeometry args={[30.4, 0.45, 9.2]} />
+          <boxGeometry args={[30.8, 0.45, 9.4]} />
           <meshStandardMaterial
             color={tokens.scene.deckFill}
             roughness={0.55}
@@ -50,9 +89,9 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           <Edges color={controlDimmed ? tokens.scene.wireBase : tokens.scene.deckEdge} threshold={15} />
         </mesh>
 
-        {/* Deck title plate */}
+        {/* V-02 fix: Deck title anchored cleanly above rear north edge so it never collides with blocks */}
         {showLabels && showL0Labels && (
-          <SpatialTag position={[0, 4.45, -17.1]} visible={showLabels && showL0Labels} zIndex={9}>
+          <SpatialTag position={[0, 7.1, -17.3]} visible zIndex={9}>
             <div
               className="spatial-label compact"
               style={{
@@ -66,7 +105,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           </SpatialTag>
         )}
 
-        {/* Control plane blocks */}
+        {/* Control plane blocks — all seated flush on y = 4.025 */}
         <ArchBlock
           id="sdk-clients"
           position={L0_CONTROL_BOXES['sdk-clients'].pos}
@@ -77,6 +116,32 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('sdk-clients')}
+        />
+
+        <ArchBlock
+          id="osb-ingress"
+          position={L0_CONTROL_BOXES['osb-ingress'].pos}
+          size={L0_CONTROL_BOXES['osb-ingress'].size}
+          category="dataplane"
+          title="Ingress Gateway"
+          subtitle="f1. Scope · Wake-on-Access"
+          dimmed={controlDimmed}
+          labelVisible={showL0Labels}
+          scenarioActive={activeEntities.has('osb-ingress')}
+        />
+
+        <ArchBlock
+          id="fsb-sandbox-proxy"
+          position={L0_CONTROL_BOXES['fsb-sandbox-proxy'].pos}
+          size={L0_CONTROL_BOXES['fsb-sandbox-proxy'].size}
+          category="dataplane"
+          title="FSB Sandbox Proxy"
+          subtitle="CENTRAL_PROXY :8080"
+          badgeText=":8080"
+          dimmed={controlDimmed}
+          labelVisible={showL0Labels}
+          compactLabel
+          scenarioActive={activeEntities.has('fsb-sandbox-proxy')}
         />
 
         <ArchBlock
@@ -93,24 +158,12 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         />
 
         <ArchBlock
-          id="osb-ingress"
-          position={L0_CONTROL_BOXES['osb-ingress'].pos}
-          size={L0_CONTROL_BOXES['osb-ingress'].size}
-          category="dataplane"
-          title="Ingress Gateway"
-          subtitle="Signed f1. / Auto-Renew"
-          dimmed={controlDimmed}
-          labelVisible={showL0Labels}
-          scenarioActive={activeEntities.has('osb-ingress')}
-        />
-
-        <ArchBlock
           id="k8s-apiserver"
           position={L0_CONTROL_BOXES['k8s-apiserver'].pos}
           size={L0_CONTROL_BOXES['k8s-apiserver'].size}
           category="control"
           title="Kubernetes API"
-          subtitle="sandbox.fast.io/v1alpha2"
+          subtitle="4 FSB CRDs · BatchSandbox"
           badgeText="CRDs"
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
@@ -161,7 +214,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           category="storage"
           title="S3 / OCI Registry"
           subtitle="Template Builder · Blobs"
-          badgeText="OCI"
+          badgeText="OCI/S3"
           dimmed={controlDimmed}
           labelVisible={showL0Labels}
           scenarioActive={activeEntities.has('artifact-registry')}
@@ -176,14 +229,15 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           size={[13.6, 6.8, 10.6]}
           category="fastlet"
           title="Worker Node A · ecs.ebmg9ae.48xlarge"
-          subtitle={level === 'L0' ? '192c / 755GiB · 点顶部 L1 切换宿主机剖面' : 'X-Ray 剖面模式 · KVM / XFS / ublk'}
+          subtitle={level === 'L0' ? '192c / 755GiB · 顶部 L1 切宿主机剖面' : 'X-Ray 剖面 · KVM / XFS / ublk / NodeAgent'}
           mode={level === 'L0' ? 'solid' : 'cutaway'}
           showLabel={level === 'L0' || level === 'L1'}
+          labelOffset={[0, 3.55, -5.0]}
+          highlighted={activeEntities.has('node-a')}
           onSelect={() => {
             selectEntity('runtime-agent');
           }}
         />
-        {/* Node A detailed interior (L1 & L2 scenes mounted here) */}
         {children}
       </group>
 
@@ -195,12 +249,13 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           size={[13.6, 6.8, 10.6]}
           category="network"
           title="Worker Node B · 对等裸金属节点"
-          subtitle="DART P2P 对等缓存 · 跨节点 Resume / RootfsOnly 异构冷启"
+          subtitle="Native S3 DART 对等缓存 · 跨节点 Resume / RootfsOnly 异构冷启"
           mode={nodeBDimmed ? 'ghost' : 'solid'}
           showLabel={showL0Labels}
+          labelOffset={[0, 3.55, -5.0]}
+          highlighted={activeEntities.has('node-b')}
           onSelect={() => selectEntity('dart-p2p')}
         >
-          {/* Compact internal silhouette of Node B so it looks like a twin bare-metal host */}
           {!nodeBDimmed && (
             <group position={[0, -3.4, 0]}>
               <mesh position={[0, 0.55, -2.0]}>
@@ -213,8 +268,8 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
                 />
                 <Edges color={tokens.categories.storage.edge} />
               </mesh>
-              <mesh position={[-2.1, 1.9, 3.1]}>
-                <boxGeometry args={[3.4, 1.0, 2.2]} />
+              <mesh position={[-2.1, 1.95, 3.1]}>
+                <boxGeometry args={[3.0, 1.0, 2.2]} />
                 <meshStandardMaterial
                   color={activeEntities.has('node-b') ? tokens.categories.network.primary : tokens.categories.network.surface}
                   emissive={tokens.categories.network.emissive}
@@ -251,42 +306,50 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         </GlassChassis>
       </group>
 
-      {/* ===================== L0 INTER-COMPONENT CONDUITS ===================== */}
+      {/* ===================== L0 INTER-COMPONENT CONDUITS (constant anchors) ===================== */}
       <DataConduit
-        from={getWorldEntityAnchor('sdk-clients')}
-        to={getWorldEntityAnchor('osb-server')}
+        from={P_SDK}
+        to={P_OSB}
         category="dataplane"
         arcHeight={0.9}
         active={activeFlows.has('sdk-to-osb')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('sdk-clients')}
-        to={getWorldEntityAnchor('osb-ingress')}
+        from={P_SDK}
+        to={P_INGRESS}
         category="dataplane"
-        arcHeight={0.8}
+        arcHeight={0.65}
         active={activeFlows.has('sdk-to-ingress')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('osb-server')}
-        to={getWorldEntityAnchor('fsb-fastpath')}
+        from={P_INGRESS}
+        to={P_SANDBOX_PROXY}
+        category="dataplane"
+        arcHeight={0.55}
+        active={activeFlows.has('ingress-to-fastlet')}
+        dimmed={controlDimmed}
+      />
+      <DataConduit
+        from={P_OSB}
+        to={P_FASTPATH}
         category="control"
         arcHeight={2.0}
         active={activeFlows.has('osb-to-fastpath')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('fsb-fastpath')}
-        to={getWorldEntityAnchor('k8s-apiserver')}
+        from={P_FASTPATH}
+        to={P_K8S}
         category="control"
         arcHeight={1.2}
         active={activeFlows.has('fastpath-to-k8s')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('fsb-reconcilers')}
-        to={getWorldEntityAnchor('k8s-apiserver')}
+        from={P_RECONCILERS}
+        to={P_K8S}
         category="control"
         arcHeight={1.1}
         bidirectional
@@ -294,16 +357,16 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('fsb-fastpath')}
-        to={[FASTLET_1_WORLD[0], FASTLET_1_WORLD[1] + 2.1, FASTLET_1_WORLD[2]]}
+        from={P_FASTPATH}
+        to={P_FASTLET1_TOP}
         category="control"
         arcHeight={3.4}
         active={activeFlows.has('fastpath-to-fastlet')}
         dimmed={level === 'L2' ? false : level === 'L1'}
       />
       <DataConduit
-        from={getWorldEntityAnchor('osb-ingress')}
-        to={[FASTLET_1_WORLD[0] - 2.3, FASTLET_1_WORLD[1] + 1.5, FASTLET_1_WORLD[2] + 1.5]}
+        from={P_SANDBOX_PROXY}
+        to={P_FASTLET1_PROXY}
         category="dataplane"
         arcHeight={3.0}
         bidirectional
@@ -311,41 +374,55 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('fsb-fastpath')}
-        to={getWorldEntityAnchor('node-b-fastlet')}
+        from={P_FASTPATH}
+        to={P_NODE_B_FASTLET}
         category="control"
         arcHeight={3.2}
         active={activeFlows.has('fastpath-to-node-b')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={getWorldEntityAnchor('artifact-registry')}
-        to={getWorldEntityAnchor('node-b-dart')}
+        from={P_REGISTRY}
+        to={P_NODE_B_DART_TOP}
         category="storage"
         arcHeight={3.2}
         active={activeFlows.has('registry-to-node-b')}
         dimmed={controlDimmed}
       />
       <DataConduit
-        from={[NODE_A_ORIGIN[0] + 2.1, 2.2, NODE_A_ORIGIN[2] + 3.1]}
-        to={getWorldEntityAnchor('artifact-registry')}
+        from={P_NODE_A_DART_TOP}
+        to={P_REGISTRY}
         category="storage"
         arcHeight={4.2}
         active={activeFlows.has('node-a-to-registry')}
         dimmed={controlDimmed}
       />
-      {/* Inter-node DART P2P 4MiB Chunk Bus */}
+      {/* V-05 fix: Inter-node Native S3 DART P2P Bus anchored from real Node A dart-p2p to Node B dart-p2p */}
       <DataConduit
-        from={[NODE_A_ORIGIN[0] + 6.8, 2.05, NODE_A_ORIGIN[2] + 3.1]}
-        to={[NODE_B_ORIGIN[0] - 6.8, 2.05, NODE_B_ORIGIN[2] + 3.1]}
+        from={P_NODE_A_DART_TOP}
+        to={P_NODE_B_DART_TOP}
         category="network"
-        arcHeight={1.2}
+        arcHeight={2.6}
         bidirectional
         radius={0.07}
         pulseCount={5}
         active={activeFlows.has('dart-p2p-link')}
         dimmed={level === 'L2'}
       />
+      {showLabels && showL0Labels && (
+        <SpatialTag position={P_DART_MID_TAG} visible zIndex={11}>
+          <div
+            className="spatial-label compact"
+            style={{
+              background: tokens.scene.labelBg,
+              border: `1px solid ${tokens.categories.network.primary}`,
+              color: tokens.categories.network.primary,
+            }}
+          >
+            <div className="spatial-label-title">DART P2P · Native S3 4MiB</div>
+          </div>
+        </SpatialTag>
+      )}
     </group>
   );
 };

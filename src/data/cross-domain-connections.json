@@ -1,0 +1,200 @@
+[
+  {
+    "id": "x-osb-server-to-fsb-fastpath",
+    "from": "osb-server",
+    "to": "fsb-fastpath",
+    "protocol": "FastPath v2 gRPC (:9090) + SA JWT (OSEP-0032)",
+    "category": "control",
+    "label": "模板创建、Pause/Resume、快照与策略/Vault 中继",
+    "detail": "FastSandboxService 携带 K8s TokenRequest 短期 JWT（aud=fast-sandbox-fastpath）调用 CreateSandbox、CreateRootfsSandbox、PauseSandbox、ResumeSandbox、CreateSandboxSnapshot 及 InvokeHandlerAction。"
+  },
+  {
+    "id": "x-osb-ingress-to-fsb-fastpath",
+    "from": "osb-ingress",
+    "to": "fsb-fastpath",
+    "protocol": "FastPath v2 gRPC (gateway profile)",
+    "category": "control",
+    "label": "端点解析与按需唤醒 (OSEP-0024)",
+    "detail": "Ingress 校验 f1. HMAC 路由令牌后，以 gateway profile 调用 ResolveEndpoint 获取 Ed25519 路由凭据，遇暂停态沙箱经 Waker 合并飞行请求调用 ResumeSandbox 唤醒。"
+  },
+  {
+    "id": "x-osb-ingress-to-sandbox-proxy",
+    "from": "osb-ingress",
+    "to": "fsb-sandbox-proxy",
+    "protocol": "HTTP/1.1 / SSE / WebSocket (CENTRAL_PROXY :8080)",
+    "category": "dataplane",
+    "label": "集中代理模式数据面转发",
+    "detail": "当 ResolveEndpoint 返回 CENTRAL_PROXY 端点时，Ingress 携带 X-Fast-Sandbox-Route-Credential 转发至集群级 FSB Sandbox Proxy。"
+  },
+  {
+    "id": "x-osb-ingress-to-fastlet-proxy",
+    "from": "osb-ingress",
+    "to": "fastlet-proxy",
+    "protocol": "HTTP/1.1 / SSE / WebSocket (DIRECT_FASTLET_PROXY :5780)",
+    "category": "dataplane",
+    "label": "直连 Fastlet Proxy 零缓冲转发",
+    "detail": "当 ResolveEndpoint 返回 DIRECT_FASTLET_PROXY 端点时，Ingress 直接将流量转发至目标 Fastlet Pod 的 :5780 侧车端口。"
+  },
+  {
+    "id": "x-sandbox-proxy-to-fastlet-proxy",
+    "from": "fsb-sandbox-proxy",
+    "to": "fastlet-proxy",
+    "protocol": "HTTP/1.1 / SSE / WebSocket (Pod IP :5780)",
+    "category": "dataplane",
+    "label": "二跳验签透明透传",
+    "detail": "FSB Sandbox Proxy 依据 Informer 路由索引将流量透传至目标 Fastlet Pod 内的 fastlet-proxy（:5780）。"
+  },
+  {
+    "id": "x-fsb-fastpath-to-k8s-apiserver",
+    "from": "fsb-fastpath",
+    "to": "k8s-apiserver",
+    "protocol": "HTTPS / K8s API (sandbox.fast.io/v1alpha2)",
+    "category": "control",
+    "label": "CRD-First 持久化意图与分配信封 CAS",
+    "detail": "FastPath 在下发运行时副作用前优先落盘 Sandbox/SandboxSnapshot CR 与 AnnotationAssignment/PauseFence 乐观锁围栏。"
+  },
+  {
+    "id": "x-fsb-reconcilers-to-k8s-apiserver",
+    "from": "fsb-reconcilers",
+    "to": "k8s-apiserver",
+    "protocol": "HTTPS / K8s Informer Watch & Status Patch",
+    "category": "control",
+    "label": "四大 FSB CRD 声明式收敛",
+    "detail": "选主 Reconcilers 持续 watch 并收敛 Sandbox、SandboxPool、SandboxTemplate 与 SandboxSnapshot 终态与状态投影。"
+  },
+  {
+    "id": "x-fsb-fastpath-to-fastlet-core",
+    "from": "fsb-fastpath",
+    "to": "fastlet-core",
+    "protocol": "HTTP+JSON (:5758) + OIDC SA JWT (FSEP-0003)",
+    "category": "control",
+    "label": "同步准入创建、心跳、快照与 Handler 中继",
+    "detail": "FastPath 与 Reconciler 携带 aud=fast-sandbox-fastlet JWT 直调候选 Fastlet 控制面执行原子创建、快照、暂停释放及 InvokeHandlerAction。"
+  },
+  {
+    "id": "x-fsb-reconcilers-to-fastlet-core",
+    "from": "fsb-reconcilers",
+    "to": "fastlet-core",
+    "protocol": "HTTP+JSON (:5758) + OIDC SA JWT",
+    "category": "control",
+    "label": "异步恢复、排空与孤儿终态对账",
+    "detail": "SandboxPoolReconciler 下发 SetDraining 协调优雅排空；SandboxReconciler 观测与清理异步创建/发布任务及 Finalizer 墓碑。"
+  },
+  {
+    "id": "x-fastlet-core-to-shared-egress",
+    "from": "fastlet-core",
+    "to": "shared-egress",
+    "protocol": "Loopback HTTP (/_fastlet/v1/actions & actions/v2)",
+    "category": "security",
+    "label": "Sandbox Actions 策略/Vault 绑定与迁移",
+    "detail": "Fastlet 通过 internal/fastlet/action 将 OSB Server 经 FastPath 中继的策略与 Credential Vault 变更原子下发至 Pod 内 Shared Egress，并在快照期导出/导入状态包。"
+  },
+  {
+    "id": "x-fastlet-core-to-firecracker-vmm",
+    "from": "fastlet-core",
+    "to": "firecracker-vmm",
+    "protocol": "In-Process DirectVM Coordinator (FSEP-0006)",
+    "category": "vm",
+    "label": "Fastlet 进程内驱动 DirectVM / Jailer / Firecracker",
+    "detail": "Fastlet 自身通过 DirectVM Coordinator 与 VMMEngine 执行每沙箱 XFS FICLONE 或 ublk 挂载，并在 Pod 内拉起 Jailer 与 Firecracker 恢复/冷启。"
+  },
+  {
+    "id": "x-fastlet-core-to-runtime-agent",
+    "from": "fastlet-core",
+    "to": "runtime-agent",
+    "protocol": "HTTP/Unix Socket (/run/fast-sandbox/firecracker/runtime.sock)",
+    "category": "storage",
+    "label": "Native S3 制品 Pin / Publish 与节点健康巡检",
+    "detail": "Native 路径下 Fastlet 通过 runtime.sock 请求节点 runtime-agent 拉取/钉扎/预发布 S3 模板与检查点制品，并每秒探活节点就绪状态。"
+  },
+  {
+    "id": "x-fastlet-core-to-overlaybd-ublkd",
+    "from": "fastlet-core",
+    "to": "overlaybd-ublkd",
+    "protocol": "fsb-vm CLI -> HTTP/UDS (/run/fast-sandbox/overlaybd/ublkd.sock)",
+    "category": "storage",
+    "label": "OCI/OverlayBD 独占根盘借用与异步打包",
+    "detail": "OCI 路径下 Fastlet 通过 fsb-vm 经 ublkd.sock 借用独占可写 /dev/ublkbN 根盘、共享只读 snapfiles，并在快照期执行 overlaybd-commit 与 provisional 打包。"
+  },
+  {
+    "id": "x-podcgroup-reclaimer-to-firecracker-vmm",
+    "from": "podcgroup-reclaimer",
+    "to": "firecracker-vmm",
+    "protocol": "Firecracker API Unix Socket + cgroup v2 memory.reclaim",
+    "category": "memory",
+    "label": "L1 双通道软内存回收 (VirtIO Balloon + cgroup)",
+    "detail": "超过 75% 软水位时，Reclaimer 将 Balloon stats_polling 从 65535s 切至 2s 并迭代充气回收冷页，同时对高 file_mapped 叶子写入 cgroup v2 memory.reclaim。"
+  },
+  {
+    "id": "x-prewarmed-net-slots-to-firecracker-vmm",
+    "from": "prewarmed-net-slots",
+    "to": "firecracker-vmm",
+    "protocol": "NetNS vmtap0 + FSB_GUEST_DNAT/SNAT",
+    "category": "network",
+    "label": "私有网络槽 vmtap0 绑定与克隆 NAT",
+    "detail": "Fastlet 将已预热的槽位 netns 路径传入 Jailer --netns，使 Firecracker virtio-net 绑定固定 TAP 设备 vmtap0（网关 MAC 02:00:00:00:00:02）完成双向 NAT。"
+  },
+  {
+    "id": "x-prewarmed-net-slots-to-shared-egress",
+    "from": "prewarmed-net-slots",
+    "to": "shared-egress",
+    "protocol": "fsb0 Bridge -> nftables (table inet opensandbox-fast-sandbox)",
+    "category": "security",
+    "label": "多 MicroVM 出站流量按源 IP 汇入共享 Egress",
+    "detail": "各 FCVM 经槽位 vmtap0/veth 与 fsb0 网桥出站时，被 Fastlet Pod 内共享 Egress 按源 IP O(1) 映射劫持 DNS(:15353)、执行 FQDN 规则并按需 DNAT 至共享 mitmdump 注入凭据。"
+  },
+  {
+    "id": "x-prewarmed-net-slots-to-guest-execd",
+    "from": "prewarmed-net-slots",
+    "to": "guest-execd",
+    "protocol": "DirectIP -> vmtap0 -> virtio-net -> Guest :44772",
+    "category": "dataplane",
+    "label": "入站数据面直达 Guest Execd",
+    "detail": "fastlet-proxy 拨号至槽位私有 DirectIP 后，经 vmtap0 DNAT 与 virtio-net 将命令、文件、PTY 与代码解释器流量送达 Guest 内 execd（:44772）。"
+  },
+  {
+    "id": "x-guest-kernel-to-guest-execd",
+    "from": "guest-kernel-virtio",
+    "to": "guest-execd",
+    "protocol": "/usr/local/sbin/sandbox-init (Shell PID 1) -> bootstrap.sh",
+    "category": "vm",
+    "label": "MicroVM PID 1 脚本拉起 Execd 与同步 MITM CA",
+    "detail": "Firecracker 内真实 PID 1 Shell 脚本 /usr/local/sbin/sandbox-init 后台拉起 fsb-guest-control 与 /opt/opensandbox/bootstrap.sh，由后者同步 MITM CA 信任链并启动 execd。"
+  },
+  {
+    "id": "x-overlaybd-ublkd-to-artifact-registry",
+    "from": "overlaybd-ublkd",
+    "to": "artifact-registry",
+    "protocol": "OCI Registry HTTP Range (1 MiB refill, p2pConfig=false)",
+    "category": "storage",
+    "label": "OCI/OverlayBD 直连按需 1MiB 分块拉取与镜像推送",
+    "detail": "overlaybd-ublkd 直接按 1 MiB HTTP Range 从远端 OCI Registry 拉取 zfile 只读层（不经 DART），fsb-vm push 在快照后回传增量层与不可变 Manifest。"
+  },
+  {
+    "id": "x-dart-p2p-to-artifact-registry",
+    "from": "dart-p2p",
+    "to": "artifact-registry",
+    "protocol": "Presigned S3 HTTP GET (Native S3 路径专用)",
+    "category": "storage",
+    "label": "Native S3 大文件回源与集群内 P2P 分发",
+    "detail": "DART 仅在 Native S3 路径下代理 runtime-agent 的预签名大文件拉取，集群缓存未命中时回源 S3 对象存储，并按 HRW 一致性哈希共享给同集群节点。"
+  },
+  {
+    "id": "x-nodeagent-to-firecracker-vmm",
+    "from": "osb-nodeagent",
+    "to": "firecracker-vmm",
+    "protocol": "Host vm-console Serial Log Collector (OSEP-0019)",
+    "category": "fastlet",
+    "label": "Firecracker 串口日志采集",
+    "detail": "宿主机公共 NodeAgent 通过 vmconsole 采集源持续收集 Firecracker MicroVM 的串口控制台日志并断点续传导出。"
+  },
+  {
+    "id": "x-node-janitor-to-k8s-apiserver",
+    "from": "node-janitor",
+    "to": "k8s-apiserver",
+    "protocol": "HTTPS / K8s API (Dual Fail-Closed Verification)",
+    "category": "security",
+    "label": "孤儿资源发现时与删除前双重权威确权",
+    "detail": "NodeJanitor 监听本节点 Fastlet Pod 删除并在清理任意孤儿容器/网络槽/OCI 设备前实时查询 K8s API 复核 PodUID 与代际围栏。"
+  }
+]

@@ -337,6 +337,7 @@
       "category": "storage",
       "summary": "运行在 `firecracker-runtime` DaemonSet 内的节点级 OverlayBD 块存储守护进程（`overlaybd-ublkd`）及配套 `fsb-vm` 工具链，通过 `/run/fast-sandbox/overlaybd/ublkd.sock` 将远端 OCI zfile 层与本地 LSMT Hybrid 可写上层按需合成 `/dev/ublkbN` 块设备，支撑毫秒级懒加载启动、增量 Diff 内存层叠及本地预发布钉扎。",
       "mechanisms": [
+        "独立于 DART 的直连 OCI 按需拉块路径：`build/oci/overlaybd.json` 与 `node-daemon.sh` 明确配置 `p2pConfig.enable=false`，`overlaybd-ublkd` 不经过 DART P2P，而是直接按 `refillSize=1048576`（1 MiB HTTP Range）从远端 OCI Registry 按需拉取 zfile 数据块并写入节点本地稀疏文件缓存；XFS `FICLONE` 仅在快照冻结窗口用于切片 LSMT upper 文件。",
         "单节点共享守护进程与代际隔离套接字：`build/oci/node-daemon.sh` 通过 `flock -n` 持有 `daemon.lock`，生成随机 `boot_id` 套接字 `ublkd.<boot_id>.sock` 并由符号链接 `ublkd.sock` 指向；`fsb-vm` 的 `dialUblkdSocket` 在 `List` 与 `Release` 之间钉扎目标套接字的 `(path, dev, ino, ctime)` 防止守护进程重启复用 `dev_id` 导致误删他机设备。",
         "HTTP-over-UDS 控制面与并发 Add 栅栏：暴露 `GET /v1/ping`、`GET /v1/list`、`POST /v1/add`（共享只读 snapfiles）、`POST /v1/acquire`（`mode=\"exclusive\"` 从热池借出可写根盘）、`POST /v1/release`（归还热池或销毁）和 `POST /v1/del`；`FenceAdd` 通过写入失效配置探测并等待并发在途 Add 守卫完全退出。",
         "热池与节点级文件块缓存：配置 `OVERLAYBD_POOL_LOW=4`/`HIGH=8`/`SIZE_GB=30` 预创建空闲 ublk 设备加速 `acquire`；`service.json` 配置 `<StateRoot>/overlaybd/cache` 稀疏文件缓存（默认 `16 GiB`，`refillSize=1048576` 即 1 MiB 远端 HTTP Range 粒度，`workpoolSize=8`，Prometheus 指标端口 `9863`），并将 `instance-id` 与 `daemon/state/` 独立存于 `<StateRoot>/overlaybd/daemon/` 以确保清理缓存不破坏 ublk 热恢复状态。",
@@ -436,7 +437,7 @@
       "subtitle": "HRW 一致性哈希节点块缓存与预签名 S3 代理数据面",
       "layer": "L1",
       "category": "network",
-      "summary": "由 `firecracker-runtime` 托管的节点级 P2P 制品分发守护进程（Stage-2 数据面），以独立子进程在集群网络内通过 Headless Service DNS 发现对等节点、采用 HRW 放置策略共享多 GiB 块缓存，并对 Native/S3 大文件拉取提供透明代理与零中断直连回退。",
+      "summary": "由 `firecracker-runtime` 托管的节点级 P2P 制品分发守护进程，专门服务于 **Native S3 路径**下的大文件拉取（`rootfs.ext4`、`vmstate.snap`、`memory.snap`；与 OCI/OverlayBD 路径相互独立）。通过 Headless Service DNS 发现对等节点、采用 HRW 一致性哈希共享块缓存，并提供故障自动直连 S3 回退。",
       "mechanisms": [
         "前缀路由预签名协议：`agent.Client` 配置 `WithPeerGateway` 后，仅对大体积原生制品（`rootfs`/`vmstate`/`memory`）调用 `s3.presignGET` 并请求 `GET http://127.0.0.1:8145/dart/<presigned-s3-url>`；`index` 与 `manifest` 元数据始终直连 S3 以严格保留 404 语义。",
         "三平面地址与 HRW 稳定身份：子进程监听客户端环回面 `127.0.0.1:8145`、管理面 `127.0.0.1:8147`（`/healthz`、`/metrics`）以及节点间块传输面 `:9000`（`PeerAdvertise=<FAST_SANDBOX_NODE_IP>:9000`）；`SelfID` 读取宿主机挂载的 `/etc/hostname`（而非易变的 Pod 名）以稳定 HRW 键空间，并将块缓存隔离至 `<StateRoot>/cache/p2p-<nodeID>`。",
@@ -692,10 +693,10 @@
     {
       "id": "guest-kernel-virtio",
       "title": "Guest Kernel, VirtIO & Guest Control",
-      "subtitle": "vmlinux、VirtIO 设备栈、fsb-guest-control (Vsock/FIFREEZE) 与 sandbox-init",
+      "subtitle": "vmlinux、VirtIO 设备栈、/usr/local/sbin/sandbox-init (Shell PID 1) 与 fsb-guest-control",
       "layer": "L3",
       "category": "vm",
-      "summary": "运行在 microVM 内的 Linux Guest 内核、VirtIO 半虚拟化驱动栈及用户态控制与守护组件，通过 `virtio-balloon`（Free-Page Reporting + Stats VQ）向宿主机主动返还空闲内存，通过 `AF_VSOCK` 承载 `fsb-freeze-v1` 协议完成 `ext4` 冻结/解冻与时钟同步，并由 `sandbox-init` 监督容器业务进程与注入的 Infra 组件。",
+      "summary": "运行在 Firecracker microVM 内的 Linux Guest 内核、VirtIO 半虚拟化驱动栈与宿主机协同组件。微虚拟机内真实 **PID 1** 是构建阶段注入的 `/bin/sh` 脚本 `/usr/local/sbin/sandbox-init`，由它后台拉起 `fsb-guest-control`（AF_VSOCK `fsb-freeze-v1`）与 `/opt/opensandbox/bootstrap.sh`（启动 `execd`），自身常驻输出心跳；注：Go 二进制 `cmd/sandbox-init` 仅用于 FSB 的 containerd/Kata/gVisor 路径，不进入 Firecracker VM。",
       "mechanisms": [
         "完整 VirtIO 设备配置栈（`firecrackerconfig`）：冷启动与构建期配置 `virtio-blk`（根盘 `Writeback` 缓存）、`virtio-net`（`eth0` 静态 MAC/IP/Gateway/MTU 克隆网络）、`virtio-rng`（`/entropy` 硬件熵源）、`virtio-vsock`（`guest_cid=3`、`uds_path=guest-control.sock`）与 `virtio-balloon`。",
         "Free-Page Reporting 与 Stats VQ 停泊机制：`FreePageReportingBalloon` 默认安装 `amount_mib=0, deflate_on_oom=true, free_page_reporting=true, stats_polling_interval_s=65535`（~18.2 小时）；构建期探测 `/sys/module/virtio_balloon` 与 `/sys/module/page_reporting` 并向串口输出 `SANDBOX_FREE_PAGE_REPORTING_READY`，既零开销返还空闲页又预先协商 `VIRTIO_BALLOON_F_STATS_VQ` 供运行期 L1 软回收动态缩短采样间隔。",
@@ -703,7 +704,7 @@
         "单实例崩溃围栏与可执行指纹：`cmd/fsb-guest-control` 校验 `/run` 为 `TMPFS_MAGIC` 并以 `O_CREATE|O_EXCL` 创建 `/run/fsb-guest-control.started` 永不自动删除，防止崩溃重启误判前任是否遗留冻结状态；服务启动生成 32 字节随机 `epoch` 并哈希 `/proc/self/exe` 上报 `helperVersion` 供宿主机校验。",
         "异步租约型 `FIFREEZE`/`FITHAW` 状态机（`fsb-freeze-v1`）：`OpenFilesystem` 强验证目标为精确 `ext4`（`EXT4_SUPER_MAGIC`）挂载点（校验 `/proc/self/mountinfo` 防误冻父目录）；`Manager` 以代际号 `generation` + `operationId` 幂等围栏驱动 `Pending -> Held -> Released | Expired`，异步 goroutine 执行 `unix.IoctlSetInt(fd, 0xc0045877/0xc0045878, 0)` 使 `status`/`thaw` 永不阻塞，租约到期自动解冻，冻结/解冻失败即自我隔离。",
         "无 RTC 恢复后墙上时钟校准：`fsb-freeze-v1` 的 `settime` 方法绕过冻结代际状态机，校验 `epoch` 后直接调用 `unix.ClockSettime(unix.CLOCK_REALTIME, &timespec)` 修正快照恢复后停滞的 Guest 系统时间，与用户数据面 `execd` 解耦。",
-        "沙箱进程与 Infra 监督器（`cmd/sandbox-init`）：读取 `/.fast/run/infra.json` 与原始 OCI `UID/GID/AdditionalGIDs`，以独立进程组（`Setpgid: true`）并发拉起 Infra 组件（支持 `RestartAlways`/`RestartOnFailure`，100ms 重试间隔）和降权后的用户入口进程，转发 `SIGTERM`/`SIGINT`/`SIGHUP`/`SIGQUIT` 并在用户进程退出时按 `5s` 宽限期清理全体子进程组。"
+        "Firecracker 真实 PID 1 与 containerd 路径区分：模板构建器（`cmd/sandboxtemplate-builder/inject.go`）在 Firecracker rootfs 中注入 `/bin/sh` 脚本 `/usr/local/sbin/sandbox-init` 作为 PID 1，负责挂载伪文件系统、后台拉起 `fsb-guest-control --mount / --port 1234`、后台执行 `/bin/sh /opt/opensandbox/bootstrap.sh &` 启动 `execd`，随后持续输出 `SANDBOX_HEARTBEAT`；而读取 `/.fast/run/infra.json` 的 Go 二进制 `cmd/sandbox-init` 仅用于 FSB 的 containerd/Kata/gVisor 路径，从不注入 Firecracker VM。"
       ],
       "metrics": [
         {
@@ -727,8 +728,8 @@
           "value": "65535s (~18.2h, VIRTIO_BALLOON_F_STATS_VQ)"
         },
         {
-          "label": "sandbox-init Config & Stop Grace",
-          "value": "/.fast/run/infra.json / 5s SIGTERM grace"
+          "label": "Firecracker PID 1 vs Containerd Init",
+          "value": "FC: /usr/local/sbin/sandbox-init (sh) | containerd: cmd/sandbox-init (Go)"
         }
       ],
       "sourceAnchors": [
@@ -797,6 +798,12 @@
           "path": "internal/sandbox/supervisor/supervisor.go",
           "symbol": "Supervisor.Run",
           "note": "独立进程组拉起 Infra 组件与降权用户进程、信号转发与优雅退出"
+        },
+        {
+          "repo": "fast-sandbox",
+          "path": "cmd/sandboxtemplate-builder/inject.go",
+          "symbol": "defaultGuestInit",
+          "note": "注入 Firecracker VM 真实 PID 1 Shell 脚本 /usr/local/sbin/sandbox-init（拉起 fsb-guest-control 与 bootstrap.sh）"
         }
       ],
       "proposals": [

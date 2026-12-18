@@ -80,8 +80,14 @@
         {
           "repo": "OpenSandbox",
           "path": "cli/src/opensandbox_cli/main.py",
-          "symbol": "cli / BannerGroup / load_plugin_commands",
-          "note": "osb CLI 主入口与 entry-point 插件加载机制"
+          "symbol": "cli / BannerGroup",
+          "note": "osb CLI 主入口与 Click 命令组注册"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "cli/src/opensandbox_cli/plugins.py",
+          "symbol": "load_plugin_commands",
+          "note": "基于 entry-point 的 opensandbox.cli.plugins 动态插件加载机制"
         }
       ],
       "proposals": [
@@ -329,7 +335,7 @@
       "category": "control",
       "summary": "控制面的权威元数据存储与事件总线，同时托管 OpenSandbox 原生 CRD、可选 AgentSandbox CRD 以及 Fast-Sandbox CRD。除提供 LIST/WATCH Informer 缓存与乐观并发控制外，还承担多租户 Namespace 隔离边界、Secret 分发及 OSEP-0032 短期 JWT 签发职责。",
       "mechanisms": [
-        "双家族 CRD 模型承载：原生 sandbox.opensandbox.io/v1alpha1（BatchSandbox/bsbx、Pool、SandboxSnapshot/sbxsnap）及可选 agents.x-k8s.io/v1beta1（Sandbox，OSEP-0002）；同时托管 sandbox.fast.io/v1alpha2（Sandbox、SandboxPool、SandboxSnapshot）供 osb-server 与 osb-ingress 只读观测",
+        "双家族 CRD 模型承载：原生 sandbox.opensandbox.io/v1alpha1（BatchSandbox/bsbx、Pool、SandboxSnapshot/sbxsnap）及可选 agents.x-k8s.io/v1beta1（Sandbox，OSEP-0002）；同时托管完整 4 个 sandbox.fast.io/v1alpha2 CRD（Sandbox、SandboxPool、SandboxTemplate、SandboxSnapshot）——osb-server 通过 Informer 观测 Sandbox/SandboxPool/SandboxSnapshot，并通过 FastSandboxTemplateService 直接创建、更新与删除 SandboxTemplate CR",
         "服务端 Informer 与限流治理（K8sClient）：按 (group, version, plural, namespace) 懒创建 WorkloadInformer，通过 track_write/track_delete/invalidate 保持读写一致性，配合读写令牌桶限流（read_qps/write_qps）及 subscribe_custom_objects 事件驱动等待就绪",
         "BatchSandbox 内部注解与乐观锁契约：通过 sandbox.opensandbox.io/alloc-status、alloc-release、alloc-released、endpoints 与 pod-label-overrides 协同编排；元数据标签更新不递增 spec.generation 避免误触发暂停恢复，过期删除与 finalizer 摘除均使用 UID+resourceVersion 前置条件（标签覆盖写入重试 5 次）",
         "FSB CR 注解与标签投影契约：Sandbox CR 持久化 sandbox.opensandbox.io/idle-policy JSON 注解供 Server 与 Ingress 共享判断，并将用户 metadata 投影为 metadata.sandbox.fast.io/<key> 标签支持列表过滤",
@@ -394,6 +400,12 @@
           "path": "server/opensandbox_server/services/fast_sandbox/cr_reader.py",
           "symbol": "SandboxCRReader / PoolCRReader",
           "note": "基于 Informer 读取 sandbox.fast.io/v1alpha2 Sandbox 与 SandboxPool CR"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/templates/template_service.py",
+          "symbol": "FastSandboxTemplateService",
+          "note": "直接读写管理 sandbox.fast.io/v1alpha2 SandboxTemplate CR 的服务端模板编排器"
         }
       ],
       "proposals": [
@@ -492,15 +504,14 @@
       "subtitle": "Multi-Container Workload Runtime, Task Executor & Node Collector",
       "layer": "L1",
       "category": "dataplane",
-      "summary": "Kubernetes 容器沙箱的执行载体 Pod（支持标准容器及 Kata Containers / gVisor 安全容器 RuntimeClass）。通过 initContainer 注入 execd 工具链与网络启动围栏，按需装配 per-Pod Egress Sidecar 与 Task-Executor 侧车，并配合宿主机 Node Agent 实现全维度日志与系统调用采集。",
+      "summary": "Kubernetes 容器沙箱的执行载体 Pod（支持标准容器及 Kata Containers / gVisor 安全容器 RuntimeClass）。通过 initContainer 注入 execd 工具链（可接管容器 PID 1）与网络启动围栏，按需装配 per-Pod Egress Sidecar 与 Task-Executor 侧车。",
       "mechanisms": [
         "execd-installer 初始化容器注入（provider_common.py）：向共享 emptyDir opensandbox-bin（/opt/opensandbox）复制 execd、bootstrap.sh、bwrap、opensandbox-session-gate 与 opensandbox-launcher；需要时通过特权模式写 /proc/sys/net/ipv6/conf/all/disable_ipv6 禁用 IPv6",
         "主容器安全基线与资源翻译：主容器禁用 ServiceAccount 挂载（automountServiceAccountToken: false）、强制 restartPolicy: Never 防止崩溃静默清空状态、剥离 NET_ADMIN（forward/quarantine 模式同时剥离 NET_RAW），并将 gpu 映射为 nvidia.com/gpu、disk/storage 映射为 ephemeral-storage；隔离会话场景额外挂载 isolation-upper emptyDir",
         "可插拔安全容器运行时与卷挂载（OSEP-0003 / OSEP-0004）：支持透传 runtimeClassName 接入 Kata Containers 或 gVisor（并与 qemu-v1 VMState 恢复 initContainer 协作），支持 PVC、hostPath、OSSFS 卷绑定及 OwnerRef 隔离的 imagePullSecrets",
         "egress-init 启动期围栏（OSEP-0030，egress_helper.py）：在 forward 与 scan-quarantine 模式下先将 /etc/hosts 与 /etc/resolv.conf 快照至只读 0444 共享卷供 egress 专用，并在主容器启动前安装 table inet opensandbox default-drop nft 规则（仅放行 lo），杜绝启动竞态逃逸",
         "Per-Pod Egress Sidecar 装配：具备 CAP_NET_ADMIN 能力，独占挂载 0400 权限 ES512 签发私钥 Secret，暴露 18080 策略接口并以 /healthz 或 /scan/ready/<mode> 就绪探针（periodSeconds=1，failureThreshold=30）阻断未就绪流量",
-        "Task-Executor 侧车进程编排（kubernetes/cmd/task-executor）：在批量/池化 Pod 内运行由 FileStore 持久化的 HTTP 服务（/setTasks、/getTasks、/tasks、/health），支持 ExecModeLocal 与基于 nsenter 的 ExecModeRemote 跨容器执行及 preStart/postStop 钩子",
-        "节点级采集守护进程（components/nodeagent，OSEP-0019）：DaemonSet opensandbox-nodeagent 统一采集 CRI 容器 stdout/stderr（container-logs）、按需开启的 eBPF raw_syscalls/sys_enter 系统调用（需内核>=5.11、cgroup v2、CAP_BPF+CAP_PERFMON）及 Firecracker 串口日志（vm-console），以 checkpoint.db 断点续传至本地文件或阿里云 OSS"
+        "Task-Executor 侧车进程编排（kubernetes/cmd/task-executor）：在批量/池化 Pod 内运行由 FileStore 持久化的 HTTP 服务（/setTasks、/getTasks、/tasks、/health），支持 ExecModeLocal 与基于 nsenter 的 ExecModeRemote 跨容器执行及 preStart/postStop 钩子"
       ],
       "metrics": [
         {
@@ -514,10 +525,6 @@
         {
           "label": "ES512 签发密钥挂载权限",
           "value": "0400 (egress sidecar exclusive)"
-        },
-        {
-          "label": "NodeAgent 采集能力",
-          "value": "CRI logs + eBPF syscalls (kernel>=5.11) + vm-console (:8080)"
         }
       ],
       "sourceAnchors": [
@@ -556,12 +563,6 @@
           "path": "kubernetes/internal/task-executor/server/router.go",
           "symbol": "NewRouter",
           "note": "task-executor REST 路由（/setTasks、/tasks、/health）"
-        },
-        {
-          "repo": "OpenSandbox",
-          "path": "components/nodeagent/main.go",
-          "symbol": "run",
-          "note": "OSEP-0019 宿主机 Node Agent 采集与检查点导出守护进程"
         }
       ],
       "proposals": [
@@ -583,7 +584,7 @@
       "category": "security",
       "summary": "同一二进制双部署形态的出站网络安全与凭据注入控制面：在容器模式下作为 per-Pod Sidecar 运行，在 Fast-Sandbox 模式下以 OPENSANDBOX_EGRESS_PROFILE=fast-sandbox 形态作为单 Pod 共享控制面，基于源 IP 核内分流同时强制隔离多达数十个微虚拟机的主体策略与凭据边界。",
       "mechanisms": [
-        "双运行形态与上游代理转发（OSEP-0001 / OSEP-0022 / OSEP-0030）：Sidecar 形态支持 dns、dns+nft（table inet opensandbox）、透明 mitmproxy 及 forward 上游代理转发（SO_MARK 0x4 转发标记、0x8 遥测、0x1 DNS 旁路、HTTP CONNECT）；Fast-Sandbox 共享形态在单 Fastlet Pod 内以 table inet opensandbox-fast-sandbox 统一管控全部微虚拟机主体",
+        "双运行形态与边界隔离（OSEP-0001 / OSEP-0022 / OSEP-0030）：Per-Pod 容器 Sidecar 形态支持 dns、dns+nft（table inet opensandbox）、透明 mitmproxy、forward 上游代理转发（SO_MARK 0x4/0x8/0x1）及 scan detection；Fast-Sandbox 共享形态（OPENSANDBOX_EGRESS_PROFILE=fast-sandbox）在单 Fastlet Pod 内以 table inet opensandbox-fast-sandbox 统一管控多主体，且源码明确拒绝在共享形态下启用 forward 与 scan detection（forward_mode.go / scan_detection.go）",
         "Fastlet Sandbox Actions 协议与 fail-closed 状态机（fastsandbox_actions.go）：环回 HTTP 暴露 v1（/_fastlet/v1/actions、/status、/policy/{uid}、/vault/{uid}）与严格 v2（sandbox.fast.io/actions/v2、/vault-state/{uid}，携带 owner 与退役栅栏头）；主体严格遵循 absent -> denying -> active 转换，支持 SET_BINDING、REMOVE_BINDING、runtime-ready/data-plane-ready 钩子及 VAULT/POLICY_EXPORT/IMPORT 快照迁移；进程重启更换 instanceID 自动触发 Fastlet 重放绑定",
         "内核 O(1) 源 IP 分发与微批处理事务（fastsandboxnft.go）：ApplyReset 预置默认丢弃主链，ApplyDenyFirst 在单次原子 nft 事务内写入 dispatch_v4/v6、marking_v4/v6、mitm_input_v4/v6 映射（放行标记 0x2）及 MITM DNAT 条目；直连 netlink（nftnetlink，失败回退 nft -f -），Leader-Follower 批处理将至多 16 路并发 ApplyPolicy 合并为单个 NFNL_MSG_BATCH",
         "多主体共享 DNS 代理与策略优先级（nameserver.go / subject/registry.go）：:15353 共享 DNS 经 prerouting 劫持并按源 IP 查询 MemoryRegistry.Resolve（RWMutex 映射），严格执行 reachable.ports.cap -> deny.always -> allow.always -> 沙箱规则 -> defaultAction 优先级；每 60s 热加载运维叠加策略，默认阻断 DoT(853) 与可选 DoH(443)，动态 IP 租约 dynSetTimeoutS=360s 并每 30s 刷新活跃 conntrack 租约",
@@ -614,7 +615,7 @@
         },
         {
           "label": "mitmdump 退避 / Vault 上限",
-          "value": "backoff 1s..30s / max vault body 1 MiB"
+          "value": "backoff 1s..30s / Egress HTTP 请求体上限 1 MiB（OCI stateFile 编码上限 4 MiB）"
         }
       ],
       "sourceAnchors": [
@@ -695,6 +696,12 @@
           "path": "components/egress/policy_server.go",
           "symbol": "startPolicyServer / handlePolicy / handleCredentialVault",
           "note": "Sidecar 模式策略与 Credential Vault HTTP 服务实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/egress/forward_mode.go",
+          "symbol": "forwardModeFromEnv",
+          "note": "OSEP-0030 上游代理转发模式解析，明确拒绝在 fast-sandbox 共享形态启用"
         }
       ],
       "proposals": [
@@ -710,17 +717,17 @@
     {
       "id": "guest-execd",
       "title": "Guest Execd Daemon",
-      "subtitle": "In-Sandbox Execution, Init Supervisor & Layered Isolation Runtime",
+      "subtitle": "In-Sandbox Execution, Container Init Mode & Layered Isolation",
       "layer": "L3",
       "category": "dataplane",
       "summary": "运行在每个容器沙箱或 Firecracker 微虚拟机内部的数据面执行守护进程（默认端口 44772）。统一提供命令执行、有状态 Jupyter 代码解释器、WebSocket PTY、多身份文件读写监控与内部端口代理，并承担 PID 1 托管、延迟运行时绑定、MITM CA 信任同步与多层进程隔离/QoS 治理。",
       "mechanisms": [
         "全功能数据面 HTTP/SSE/WebSocket API（pkg/web/router.go）：开放无鉴权 /ping、/ready，其余路由经 accessTokenMiddleware 校验后提供 /command（Shell/argv 前台 SSE 与后台游标日志）、/session（有状态 Shell）、/code 与 /code/contexts（Jupyter 内核 SSE）、/pty 与 /pty/:sessionId/ws（单持有者多旁观者 PTY）、/files/* 与 /files/watch（inotify 监听，OSEP-0036）、/metrics/watch 及 /proxy/{port} 单端口代理",
         "多身份文件隔离执行：/v1/filesystem/:uid/:gid/* 通过内部子命令（runInternalSubcommand）派发对应 Linux UID/GID worker 执行文件读写、权限修改与目录操作，避免主守护进程直接越权",
-        "PID 1 / Subreaper 启动托管与近尾端运行时绑定（OSEP-0018 / OSEP-0035）：--init-mode（EXECD_INIT=1）托管入口进程、回收僵尸进程并透传信号退出码；--runtime-init 下 runtimeInitGate 对未绑定业务请求返回 503，直至 POST /internal/init 原子替换 binding.RuntimeBinding（仅保存访问令牌 SHA-256 哈希，不留存明文，同时注入过滤环境变量、自定义 CA 与 preStart/周期生命周期钩子，并在分配变更时切断旧流）",
+        "双运行时启动角色与近尾端运行时绑定（OSEP-0018 / OSEP-0035）：在 OpenSandbox 容器沙箱 Pod 路径中，--init-mode（EXECD_INIT=1）由 execd 接管 PID 1 / Subreaper；在 FSB Firecracker MicroVM 路径中，PID 1 是 /usr/local/sbin/sandbox-init Shell 脚本，由它后台拉起 bootstrap.sh 运行 execd；--runtime-init 下 runtimeInitGate 对未绑定请求返回 503，直至 POST /internal/init 原子替换 RuntimeBinding（仅保存令牌 SHA-256 哈希）",
         "MITM CA 信任链同步（bootstrap.sh）：启动时等待导出 MITM CA（MITM_CA_WAIT_TIMEOUT=300s，稳定窗口 15s，微虚拟机预烤 CA 设为 0），自动安装至系统证书库、合并 PEM（/opt/opensandbox/merged-ca-certificates.pem）、Chromium NSS（certutil）与全部 JDK cacerts（keytool），并通过指纹缓存跳过 RootfsOnly 冷启动重复重建及每 30s 监听轮换",
-        "前置安全加固基线与 Landlock（OSEP-0018 / OSEP-0013）：opensandbox-launcher 在执行用户命令前默认降权、置位 no_new_privs、剥离 9 个敏感 execd 配置环境变量（execdConfigEnvBlacklist）、加载 seccomp 拒绝表并支持可选 Landlock 文件系统白名单（[landlock]）",
-        "进程与 Cgroup v2 QoS 治理（OSEP-0031，pkg/isolation/config.go）：默认施加 nice=19、oom_score_adj=500 与 scheduler=other|idle，支持 cgroup v2 workload_cpu_max_percent（0-99）、memory_reserve_bytes 与 workload_pids_max 限额，并由 telemetry.StartOOMWatch 实时上报容器 OOM Kill 事件",
+        "可选安全加固基线与 Landlock（opt-in 默认关闭，OSEP-0018 / OSEP-0013）：显式开启 hardening 后，opensandbox-launcher 在执行用户命令前执行降权、置位 no_new_privs、剥离 9 个敏感 execd 配置环境变量（execdConfigEnvBlacklist）、加载 seccomp 拒绝表并支持可选 Landlock 文件系统白名单（[landlock]）",
+        "可选进程与 Cgroup v2 QoS 治理（opt-in 默认关闭，OSEP-0031，pkg/isolation/config.go）：显式启用 qos 后按配置施加 nice=19、oom_score_adj=500 与 scheduler=other|idle，并支持 cgroup v2 workload_cpu_max_percent（0-99）、memory_reserve_bytes 与 workload_pids_max 限额，配合 telemetry.StartOOMWatch 实时上报容器 OOM Kill 事件",
         "隔离执行会话 API（OSEP-0013，/v1/isolated/*）：基于 bubblewrap（bwrap）为每次会话创建独立 mount/user/net 命名空间与可写上层目录（UpperRoot=/var/lib/execd/isolation，默认 UpperMaxBytes=8 GiB，白名单 AllowedWritable 含 /workspace、/mnt、/media、/data），支持 SSE 前台、202 后台游标（EXECD-ISOLATED-TAIL-CURSOR）及 /v1/isolated/capabilities 能力自检；可选 execd-ebpf 审计 exec/connect/privilege 事件至 /var/log/opensandbox/ebpf-audit.jsonl"
       ],
       "metrics": [
@@ -733,8 +740,8 @@
           "value": "UpperMaxBytes 8 GiB (/var/lib/execd/isolation)"
         },
         {
-          "label": "默认进程 QoS 降级基线",
-          "value": "nice=19 / oom_score_adj=500"
+          "label": "可选进程 QoS 降级基线 (opt-in)",
+          "value": "默认关闭；启用后 nice=19 / oom_score_adj=500"
         },
         {
           "label": "MITM CA 等待/稳定/轮换检测",
@@ -808,6 +815,50 @@
         "OSEP-0035: Near-End Runtime Initialization for Fast Sandbox",
         "OSEP-0036: Filesystem Watch API"
       ]
+    },
+    {
+      "id": "osb-nodeagent",
+      "title": "OpenSandbox NodeAgent",
+      "subtitle": "Host-Level CRI Logs, eBPF Syscalls & Firecracker vm-console Collector",
+      "layer": "L1",
+      "category": "fastlet",
+      "summary": "运行在每个工作节点的公共观测采集 DaemonSet（`components/nodeagent`，OSEP-0019），同时服务于容器沙箱与 Firecracker 微虚拟机。统一采集 CRI 容器日志、按需开启的 eBPF 系统调用审计以及 Firecracker 串口日志（`vm-console`），并通过断点续传导出至本地或对象存储。",
+      "mechanisms": [
+        "多源统一采集（OSEP-0019）：单节点守护进程同时接入 CRI 容器 stdout/stderr（`container-logs`）、Firecracker 串口控制台日志（`vm-console`，`pkg/source/vmconsole/source.go`）与可选 eBPF `raw_syscalls/sys_enter` 系统调用采集。",
+        "eBPF 采集前置基线：按需开启 eBPF 审计需宿主机 Linux 内核 >= 5.11、cgroup v2 与 `CAP_BPF + CAP_PERFMON` 权限，避免无特权环境下破坏核心日志采集。",
+        "断点续传导出：本地维护 `checkpoint.db` 记录文件偏移与流位置，支持故障重启断点续传至本地滚动文件或阿里云 OSS。"
+      ],
+      "metrics": [
+        {
+          "label": "采集源类型",
+          "value": "CRI container-logs + Firecracker vm-console + eBPF syscalls"
+        },
+        {
+          "label": "eBPF 内核要求",
+          "value": "Linux >= 5.11, cgroup v2, CAP_BPF + CAP_PERFMON"
+        },
+        {
+          "label": "断点与健康端口",
+          "value": "checkpoint.db / HTTP :8080"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "components/nodeagent/main.go",
+          "symbol": "run",
+          "note": "OSEP-0019 宿主机 NodeAgent 采集与检查点导出守护进程入口"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/nodeagent/pkg/source/vmconsole/source.go",
+          "symbol": "Capabilities",
+          "note": "Firecracker 微虚拟机串口控制台日志采集源实现"
+        }
+      ],
+      "proposals": [
+        "OSEP-0019: Node Agent for Node-Level Sandbox Collection"
+      ]
     }
   ],
   "connections": [
@@ -875,15 +926,6 @@
       "detail": "校验 OSEP-0011 签名或路由头并清洗控制头后，Ingress 将多协议数据面请求直接代理至目标容器 Pod IP 对应端口（含 44772 与 sidecar 18080）。"
     },
     {
-      "id": "ingress-to-execd-dataplane",
-      "from": "osb-ingress",
-      "to": "guest-execd",
-      "protocol": "HTTP / SSE / WebSocket (Port 44772)",
-      "category": "dataplane",
-      "label": "Execd 数据面转发与按需唤醒",
-      "detail": "验证 f1. HMAC 路由令牌并经 FastPath 解析路由凭据后直达沙箱 guest execd（44772），遇暂停态由 Waker 合并飞行请求触发恢复并透明重放原请求。"
-    },
-    {
       "id": "ingress-to-server-telemetry",
       "from": "osb-ingress",
       "to": "osb-server",
@@ -891,15 +933,6 @@
       "category": "control",
       "label": "访问续期意图与活跃度总线",
       "detail": "Ingress 节流写入沙箱访问活跃时间戳（供 IdlePauseSweeper 批量判定）与续期意图列表（供 RenewIntentConsumer 合并消费延长沙箱到期时间）。"
-    },
-    {
-      "id": "server-to-egress-relay",
-      "from": "osb-server",
-      "to": "shared-egress",
-      "protocol": "FastPath gRPC Action / HTTP (Port 18080)",
-      "category": "security",
-      "label": "Egress 策略与 Credential Vault 中继",
-      "detail": "Server 对 FSB 沙箱通过 FastPath InvokeHandlerAction 中继 /policy/{uid} 与 /vault-state/{uid}（带 v2 lineage/sequence 栅栏），确保凭据明文零落盘并原子生效。"
     },
     {
       "id": "pod-to-execd-bootstrap",
@@ -927,6 +960,15 @@
       "category": "security",
       "label": "沙箱出站 FQDN 过滤与凭据注入",
       "detail": "沙箱内业务与 execd 的出站流量经共享或侧车 Egress 按源 IP 匹配 FQDN/IP 规则；命中 Credential Vault 绑定时由共享 mitmdump 透明解密并注入凭据（依赖 bootstrap.sh 预置的信任 CA）。"
+    },
+    {
+      "id": "nodeagent-to-container-pod",
+      "from": "osb-nodeagent",
+      "to": "container-sandbox-pod",
+      "protocol": "Host CRI Logs & eBPF cgroup v2",
+      "category": "fastlet",
+      "label": "容器日志与 eBPF 系统调用采集",
+      "detail": "NodeAgent 采集宿主机上容器沙箱 Pod 的 CRI stdout/stderr 与可选 eBPF 系统调用事件。"
     }
   ]
 }
