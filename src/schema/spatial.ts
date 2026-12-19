@@ -170,7 +170,7 @@ export function hasAnchorInLevel(entityId: string, level: ZoomLevel): boolean {
   );
 }
 
-/** Focus camera tightly on any selected entity so user can orbit 360° around that exact module */
+/** Focus camera comfortably on any selected entity so user can orbit 360° around that exact module with context */
 export function getEntityFocusCamera(
   entityId: string,
   level: ZoomLevel,
@@ -179,11 +179,11 @@ export function getEntityFocusCamera(
     const t = L3_ENTITY_ANCHORS[entityId] ?? [0, 0.7, 0];
     return {
       target: t,
-      position: [t[0] + 6.8, t[1] + 3.4, t[2] + 8.2],
+      position: [t[0] + 8.6, t[1] + 4.2, t[2] + 10.6],
     };
   }
   const t = getWorldEntityAnchor(entityId);
-  const dist = level === 'L0' ? 11.5 : level === 'L1' ? 8.2 : 5.8;
+  const dist = level === 'L0' ? 13.5 : level === 'L1' ? 10.0 : 7.4;
   return {
     target: t,
     position: [t[0] + dist * 0.72, t[1] + dist * 0.52, t[2] + dist * 0.85],

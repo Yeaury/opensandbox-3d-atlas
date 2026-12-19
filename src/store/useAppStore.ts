@@ -1,5 +1,15 @@
 import { create } from 'zustand';
 import type { ScenarioId, ThemeMode, ZoomLevel } from '../schema/types';
+import { CAMERA_PRESETS, getEntityFocusCamera, hasAnchorInLevel } from '../schema/spatial';
+import { getEntityById } from '../data/registry';
+import { getScenarioById } from '../data/scenarios';
+
+export interface SelectEntityOptions {
+  /** Automatically fly camera & jump to the entity's corresponding view (default: true) */
+  autoFly?: boolean;
+  /** When clicking 3D geometry already inside L3, keep focus within L3 instead of jumping back to L1/L2 */
+  preferCurrentLevel?: boolean;
+}
 
 export interface CameraGoal {
   position: [number, number, number];
@@ -88,7 +98,7 @@ export interface AppState {
   setCameraLodZone: (zone: WorldLabelScope) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
-  selectEntity: (id: string | null) => void;
+  selectEntity: (id: string | null, options?: SelectEntityOptions) => void;
   hoverEntity: (id: string | null) => void;
   setLeftPanel: (panel: LeftPanelMode) => void;
   toggleLeftPanel: (panel: 'scenarios' | 'atlas') => void;
@@ -168,11 +178,47 @@ export const useAppStore = create<AppState>((set) => ({
       theme: s.theme === 'dark' ? 'light' : 'dark',
     })),
   setTheme: (theme) => set({ theme }),
-  selectEntity: (id) =>
-    set((s) => ({
-      selectedEntityId: id,
-      leftPanel: id ? 'none' : s.leftPanel,
-    })),
+  selectEntity: (id, options) =>
+    set((s) => {
+      if (!id) {
+        return { selectedEntityId: null };
+      }
+
+      const autoFly = options?.autoFly ?? true;
+      if (!autoFly) {
+        return {
+          selectedEntityId: id,
+          leftPanel: 'none',
+        };
+      }
+
+      const entity = getEntityById(id);
+      let targetLevel: ZoomLevel = s.level;
+
+      if (id === 'fcvm-rack') {
+        targetLevel = 'L2';
+      } else if (options?.preferCurrentLevel && s.level === 'L3' && hasAnchorInLevel(id, 'L3')) {
+        targetLevel = 'L3';
+      } else if (entity) {
+        targetLevel = entity.layer;
+      }
+
+      const cam = getEntityFocusCamera(id, targetLevel);
+      const nextNonce = Math.abs(s.cameraGoal?.nonce ?? 0) + 1;
+
+      return {
+        selectedEntityId: id,
+        leftPanel: 'none',
+        level: targetLevel,
+        cameraLodZone:
+          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+        cameraGoal: {
+          position: cam.position,
+          target: cam.target,
+          nonce: nextNonce,
+        },
+      };
+    }),
   hoverEntity: (id) => set({ hoveredEntityId: id }),
   setLeftPanel: (leftPanel) =>
     set((s) => ({
@@ -260,17 +306,62 @@ export const useAppStore = create<AppState>((set) => ({
     set({ memoryWatermarkPct: Math.max(40, Math.min(95, memoryWatermarkPct)) }),
   setReclaimerEnabled: (reclaimerEnabled) => set({ reclaimerEnabled }),
   startScenario: (id) =>
-    set({
-      activeScenarioId: id,
-      scenarioStepIndex: 0,
-      leftPanel: 'none',
+    set((s) => {
+      const scenario = getScenarioById(id);
+      const step = scenario?.steps[0];
+      if (!step) {
+        return {
+          activeScenarioId: id,
+          scenarioStepIndex: 0,
+          leftPanel: 'none',
+        };
+      }
+      const targetLevel = step.layer;
+      const cam = step.cameraPreset ?? CAMERA_PRESETS[targetLevel];
+      const nextNonce = Math.abs(s.cameraGoal?.nonce ?? 0) + 1;
+      return {
+        activeScenarioId: id,
+        scenarioStepIndex: 0,
+        leftPanel: 'none',
+        level: targetLevel,
+        cameraLodZone:
+          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+        selectedEntityId: step.focusEntity ?? null,
+        cameraGoal: {
+          position: cam.position,
+          target: cam.target,
+          nonce: nextNonce,
+        },
+      };
     }),
   stopScenario: () =>
     set({
       activeScenarioId: null,
       scenarioStepIndex: 0,
     }),
-  setScenarioStep: (scenarioStepIndex) => set({ scenarioStepIndex }),
+  setScenarioStep: (scenarioStepIndex) =>
+    set((s) => {
+      const scenario = getScenarioById(s.activeScenarioId);
+      const step = scenario?.steps[scenarioStepIndex];
+      if (!step) {
+        return { scenarioStepIndex };
+      }
+      const targetLevel = step.layer;
+      const cam = step.cameraPreset ?? CAMERA_PRESETS[targetLevel];
+      const nextNonce = Math.abs(s.cameraGoal?.nonce ?? 0) + 1;
+      return {
+        scenarioStepIndex,
+        level: targetLevel,
+        cameraLodZone:
+          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+        selectedEntityId: step.focusEntity ?? s.selectedEntityId,
+        cameraGoal: {
+          position: cam.position,
+          target: cam.target,
+          nonce: nextNonce,
+        },
+      };
+    }),
   flyTo: (position, target) =>
     set((s) => ({
       cameraGoal: {

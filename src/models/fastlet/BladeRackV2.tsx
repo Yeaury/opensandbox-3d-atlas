@@ -575,7 +575,7 @@ export const BladeRackV2: React.FC<BladeRackV2Props> = ({
                     flexShrink: 0,
                   }}
                 />
-                <span>样本 FCVM · 点顶部 L3 看显微剖面</span>
+                <span>样本 FCVM · 点击进 L3 显微剖面</span>
               </div>
             </div>
           </SpatialTag>

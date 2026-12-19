@@ -14,7 +14,6 @@ export const ScenarioBar: React.FC = () => {
   const setScenarioStep = useAppStore((s) => s.setScenarioStep);
   const stopScenario = useAppStore((s) => s.stopScenario);
   const setLevel = useAppStore((s) => s.setLevel);
-  const selectEntity = useAppStore((s) => s.selectEntity);
   const flyTo = useAppStore((s) => s.flyTo);
 
   const scenario = getScenarioById(activeScenarioId);
@@ -28,22 +27,16 @@ export const ScenarioBar: React.FC = () => {
 
   const goToStep = (nextIdx: number) => {
     setScenarioStep(nextIdx);
-    const nextStep = scenario.steps[nextIdx];
-    if (nextStep?.focusEntity) {
-      selectEntity(nextStep.focusEntity);
-    }
   };
 
   const handleManualJumpToStepView = () => {
-    setLevel(step.layer);
-    if (step.focusEntity) {
-      selectEntity(step.focusEntity);
+    if (currentLevel !== step.layer) {
+      setLevel(step.layer);
     }
     if (step.cameraPreset) {
-      const { position, target } = step.cameraPreset;
-      window.setTimeout(() => {
-        flyTo(position, target);
-      }, 30);
+      flyTo(step.cameraPreset.position, step.cameraPreset.target);
+    } else {
+      setScenarioStep(stepIndex);
     }
   };
 
@@ -124,10 +117,10 @@ export const ScenarioBar: React.FC = () => {
             className={`hud-pill ${currentLevel !== step.layer ? 'active' : ''}`}
             style={{ padding: '4px 9px', border: '1px solid var(--border-strong)' }}
             onClick={handleManualJumpToStepView}
-            title={`手动切换到本步对应层级 ${step.layer} 与推荐视角`}
+            title={`回到本步推荐机位 (${step.layer})`}
           >
             <Compass size={13} />
-            <span>切到 {step.layer} 视角</span>
+            <span>本步视角 ({step.layer})</span>
           </button>
           <button
             type="button"

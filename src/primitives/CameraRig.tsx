@@ -9,7 +9,6 @@ import { useAppStore, type WorldLabelScope } from '../store/useAppStore';
 /* Static 3D spatial reference centers for continuous distance-based LOD (zero per-frame allocations) */
 const NODE_A_CENTER = new THREE.Vector3(NODE_A_ORIGIN[0], 3.0, NODE_A_ORIGIN[2]);
 const FASTLET_1_CENTER = new THREE.Vector3(FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]);
-const CONTROL_DECK_CENTER = new THREE.Vector3(0, 5.0, -12.5);
 
 /**
  * Industry-grade CAD / Blender / Spline / Figma 3D Camera Controller:
@@ -67,10 +66,14 @@ export const CameraRig: React.FC = () => {
   const rightVec = useRef(new THREE.Vector3());
   const upVec = useRef(new THREE.Vector3(0, 1, 0));
   const moveDelta = useRef(new THREE.Vector3());
+  const lookSampleVec = useRef(new THREE.Vector3());
   const eulerRef = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
 
   // Fly to level default camera whenever user manually switches L0/L1/L2/L3
+  // (skipped when an explicit positive cameraGoal was dispatched atomically in the same store transition)
   useEffect(() => {
+    const goal = useAppStore.getState().cameraGoal;
+    if (goal && goal.nonce > 0) return;
     const preset = CAMERA_PRESETS[level];
     animRef.current.targetPos.set(...preset.position);
     animRef.current.targetLook.set(...preset.target);
@@ -354,31 +357,39 @@ export const CameraRig: React.FC = () => {
       }
     }
 
-    // 2. Continuous real-time 3D distance LOD tracker inside unified L0-L2 world (with hysteresis)
+    // 2. Continuous real-time 3D distance + gaze-target LOD tracker inside unified L0-L2 world (with hysteresis)
     const st = useAppStore.getState();
     if (st.level !== 'L3') {
+      let gazeTarget: THREE.Vector3;
+      if (ctrl && st.navMode === 'orbit') {
+        gazeTarget = ctrl.target;
+      } else {
+        camera.getWorldDirection(forwardVec.current);
+        gazeTarget = lookSampleVec.current.copy(camera.position).addScaledVector(forwardVec.current, 12);
+      }
+
       const distFastlet = camera.position.distanceTo(FASTLET_1_CENTER);
       const distNodeA = camera.position.distanceTo(NODE_A_CENTER);
-      const distControl = camera.position.distanceTo(CONTROL_DECK_CENTER);
+      const targetFastlet = gazeTarget.distanceTo(FASTLET_1_CENTER);
+      const targetNodeA = gazeTarget.distanceTo(NODE_A_CENTER);
+
       const cur = st.cameraLodZone;
       let next: WorldLabelScope = cur;
 
-      if (distControl <= 23.0 && distControl < distNodeA) {
-        next = 'L0';
-      } else if (cur === 'L2') {
-        if (distFastlet > 24.5) {
-          next = distNodeA <= 37.5 ? 'L1' : 'L0';
+      if (cur === 'L2') {
+        if (distFastlet > 24.5 || targetFastlet > 5.4) {
+          next = distNodeA <= 37.5 && targetNodeA <= 8.2 ? 'L1' : 'L0';
         }
       } else if (cur === 'L1') {
-        if (distFastlet <= 22.0) {
+        if (distFastlet <= 22.0 && targetFastlet <= 4.6) {
           next = 'L2';
-        } else if (distNodeA > 39.0) {
+        } else if (distNodeA > 39.0 || targetNodeA > 8.6) {
           next = 'L0';
         }
       } else {
-        if (distFastlet <= 22.0) {
+        if (distFastlet <= 22.0 && targetFastlet <= 4.6) {
           next = 'L2';
-        } else if (distNodeA <= 36.5) {
+        } else if (distNodeA <= 36.5 && targetNodeA <= 7.5) {
           next = 'L1';
         }
       }
