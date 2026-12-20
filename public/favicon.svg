@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="15 15 630 630">
+  <defs>
+    <linearGradient x1="0.5" y1="0" x2="0.5" y2="1" id="osb_blue_shell">
+      <stop offset="0%" stop-color="#0C53A3"/>
+      <stop offset="100%" stop-color="#0C53A3"/>
+    </linearGradient>
+    <linearGradient x1="0.5" y1="0" x2="0.5" y2="1" id="osb_orange_shell">
+      <stop offset="0%" stop-color="#F3A42A"/>
+      <stop offset="100%" stop-color="#F35C02"/>
+    </linearGradient>
+    <linearGradient x1="0.201" y1="0.184" x2="1.079" y2="0.576" id="osb_sky_top">
+      <stop offset="0%" stop-color="#61C1F0"/>
+      <stop offset="60%" stop-color="#5DC0EF"/>
+      <stop offset="100%" stop-color="#F0F9FE"/>
+    </linearGradient>
+    <linearGradient x1="0" y1="0.242" x2="0.186" y2="1.071" id="osb_core_orange">
+      <stop offset="0%" stop-color="#F99D1C"/>
+      <stop offset="100%" stop-color="#FB7611"/>
+    </linearGradient>
+    <linearGradient x1="0.373" y1="0.113" x2="0.964" y2="0.273" id="osb_top_bridge">
+      <stop offset="27%" stop-color="#61C1F0"/>
+      <stop offset="65%" stop-color="#FFAA50"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <path d="M330,30.111L329.808,30L70,180L70,480L329.808,630L330,629.889L330,539.889L329.808,540L147.942,435L147.942,225L329.808,120L330,120.111Z" fill-rule="evenodd" fill="url(#osb_blue_shell)"/>
+    <g transform="matrix(-1,0,0,1,1180,0)">
+      <path d="M850,30.111L849.808,30L590,180L590,480L849.808,630L850,629.889L850,539.889L849.808,540L667.942,435L667.942,225L849.808,120L850,120.111Z" fill-rule="evenodd" fill="url(#osb_orange_shell)"/>
+    </g>
+    <path d="M329.808,120L147.942,225L147.942,435L329.808,540L329.808,441.5L233.246,385.75L233.246,274.25L329.808,218.5Z" fill-rule="evenodd" fill="#1E222C"/>
+    <path d="M329.808,540L511.673,435L511.673,225L329.808,120L329.808,218.5L426.369,274.25L426.369,385.75L329.808,441.5Z" fill-rule="evenodd" fill="#0B0A0C"/>
+    <path d="M213.665,97.055L70,180L329.665,329.892L408.821,284.191L227.121,179.286L291.608,142.055Z" fill-rule="evenodd" fill="url(#osb_sky_top)"/>
+    <path d="M147.808,314.5L329.808,419.5L329.808,330L147.808,225Z" fill="#0B0A0C"/>
+    <path d="M329.808,419.5L408.808,373.75L408.808,284.25L329.808,330Z" fill="url(#osb_core_orange)"/>
+    <path d="M213.665,97.055L291.608,142.055L329.808,120L511.673,225L589.615,180L329.808,30Z" fill-rule="evenodd" fill="url(#osb_top_bridge)"/>
+  </g>
+</svg>

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Box,
   Check,
   ChevronDown,
   Compass,
@@ -202,7 +201,13 @@ export const TopBar: React.FC = () => {
             whiteSpace: 'nowrap',
           }}
         >
-          <Box size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <img
+            src="./favicon.svg"
+            alt="OpenSandbox 3D"
+            width={16}
+            height={16}
+            style={{ display: 'block', flexShrink: 0 }}
+          />
           <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.01em' }}>
             OSB × FSB
           </span>
