@@ -266,7 +266,7 @@ export const OverlaybdWaferStack: React.FC<OverlaybdWaferStackProps> = ({
         );
       })}
 
-      <SelectionBeacon size={[2.95, 1.35, 2.95]} color={storageCat.primary} active={isSelected} position={[0, -2.25, 0]} />
+      <SelectionBeacon size={[4.1, 1.3, 4.1]} color={storageCat.primary} active={isSelected} position={[0, -2.26, 0]} />
 
       {/* V-02: Anchor OverlayBD label on left outer margin with CAD leader straight onto top octagonal wafer */}
       {showLabels && (

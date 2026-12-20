@@ -338,7 +338,7 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
                 <cylinderGeometry args={[0.032, 0.032, 1.15, 10]} />
                 <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
               </mesh>
-              <SelectionBeacon size={[2.95, 0.62, 1.95]} color={cat.primary} active={state.isSelected} position={[0, 0.14, 0]} />
+              <SelectionBeacon size={[2.95, 0.2, 1.95]} color={cat.primary} active={state.isSelected} position={[0, 0.02, 0]} />
             </group>
           ) : (
             <group raycast={() => null}>

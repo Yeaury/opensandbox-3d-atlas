@@ -409,7 +409,7 @@ export const IndustrialBalloon: React.FC<IndustrialBalloonProps> = ({
         </mesh>
       </group>
 
-      <SelectionBeacon size={[2.25, 1.85, 2.25]} color={chamberEdgeColor} active={isSelected} position={[anchor[0], anchor[1] + 0.35, anchor[2]]} />
+      <SelectionBeacon size={[2.3, 1.56, 2.3]} color={chamberEdgeColor} active={isSelected} position={[anchor[0], anchor[1], anchor[2]]} />
 
       {/* Floating SpatialTag pulled cleanly onto right wing inside Deck 02 band with CAD leader to Balloon bladder */}
       {showLabels && (

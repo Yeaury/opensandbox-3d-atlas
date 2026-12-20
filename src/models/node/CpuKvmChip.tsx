@@ -327,7 +327,7 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
                 <cylinderGeometry args={[0.032, 0.032, 1.05, 10]} />
                 <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
               </mesh>
-              <SelectionBeacon size={[2.65, 0.56, 1.85]} color={cat.primary} active={state.isSelected} position={[0, 0.12, 0]} />
+              <SelectionBeacon size={[2.65, 0.2, 1.85]} color={cat.primary} active={state.isSelected} position={[0, 0.02, 0]} />
             </group>
           ) : (
             <group raycast={() => null}>
