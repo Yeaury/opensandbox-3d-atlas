@@ -675,7 +675,7 @@ export const SpatialTagLayer: React.FC = () => {
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    selectEntity(tag.entityId!, { preferCurrentLevel: true });
+                    selectEntity(tag.entityId!);
                   }}
                 />
               )}

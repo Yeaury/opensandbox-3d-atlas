@@ -17,7 +17,7 @@ const LAYER_NAMES: Record<ZoomLevel, string> = {
 /**
  * On-demand floating left drawer.
  * Starts CLOSED by default (`leftPanel === 'none'`) so the 3D scene has 98% unobstructed viewport width.
- * Mutually exclusive with the right Inspector Drawer.
+ * Stays open when browsing components so users can click through the atlas alongside the right InspectorDrawer.
  */
 export const LeftDock: React.FC = () => {
   const [query, setQuery] = useState('');
@@ -228,7 +228,7 @@ export const LeftDock: React.FC = () => {
                       <button
                         key={entity.id}
                         type="button"
-                        onClick={() => selectEntity(entity.id)}
+                        onClick={() => selectEntity(entity.id, { jumpToView: true })}
                         style={{
                           textAlign: 'left',
                           padding: '6px 8px',

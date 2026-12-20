@@ -98,7 +98,6 @@ export const App: React.FC = () => {
         onPointerMissed={() => {
           const store = useAppStore.getState();
           store.selectEntity(null);
-          store.setLeftPanel('none');
         }}
       >
         <WorldStage />

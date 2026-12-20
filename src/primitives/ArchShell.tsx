@@ -75,7 +75,7 @@ export function useEntityModelState(
       onClick: (e) => {
         e.stopPropagation();
         if (useAppStore.getState().handToolActive || (e.delta !== undefined && e.delta > 5)) return;
-        selectEntity(id, { preferCurrentLevel: true });
+        selectEntity(id);
       },
       onPointerOver: (e) => {
         e.stopPropagation();

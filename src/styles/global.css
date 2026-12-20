@@ -1,16 +1,16 @@
 :root {
-  --bg-panel: rgba(9, 15, 27, 0.86);
-  --bg-elevated: rgba(17, 27, 46, 0.92);
-  --bg-hover: rgba(30, 48, 78, 0.72);
-  --border-subtle: rgba(148, 163, 184, 0.16);
-  --border-strong: rgba(56, 189, 248, 0.4);
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
+  --bg-panel: rgba(255, 255, 255, 0.88);
+  --bg-elevated: rgba(248, 250, 252, 0.96);
+  --bg-hover: rgba(226, 232, 240, 0.72);
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(2, 132, 199, 0.42);
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
   --text-muted: #64748b;
-  --accent: #22d3ee;
-  --accent-soft: rgba(34, 211, 238, 0.14);
-  --hud-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
-  --scene-bg: #060a13;
+  --accent: #0284c7;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --hud-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+  --scene-bg: #eef2f7;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 }

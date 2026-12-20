@@ -23,7 +23,7 @@ export const ScenarioBar: React.FC = () => {
 
   const total = scenario.steps.length;
   const inspectorOpen = Boolean(selectedEntityId);
-  const leftOpen = !inspectorOpen && leftPanel !== 'none';
+  const leftOpen = leftPanel !== 'none';
 
   const goToStep = (nextIdx: number) => {
     setScenarioStep(nextIdx);
@@ -46,14 +46,17 @@ export const ScenarioBar: React.FC = () => {
       style={{
         position: 'fixed',
         bottom: 12,
-        // E-03 fix: stay clear of 356px InspectorDrawer (right) and 288px LeftDock (left) at 1280px+
-        left: inspectorOpen ? 14 : leftOpen ? 312 : '50%',
+        // Stay clear of both 288px LeftDock (left) and 356px InspectorDrawer (right)
+        left: leftOpen ? 312 : inspectorOpen ? 14 : '50%',
         transform: inspectorOpen || leftOpen ? 'none' : 'translateX(-50%)',
-        width: inspectorOpen
-          ? 'min(740px, calc(100vw - 392px))'
-          : leftOpen
-            ? 'min(740px, calc(100vw - 326px))'
-            : 'min(780px, calc(100vw - 32px))',
+        width:
+          leftOpen && inspectorOpen
+            ? 'min(740px, calc(100vw - 690px))'
+            : inspectorOpen
+              ? 'min(740px, calc(100vw - 392px))'
+              : leftOpen
+                ? 'min(740px, calc(100vw - 326px))'
+                : 'min(780px, calc(100vw - 32px))',
         zIndex: 42,
         borderRadius: 13,
         padding: '10px 14px',

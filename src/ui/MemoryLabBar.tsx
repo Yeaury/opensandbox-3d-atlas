@@ -37,7 +37,7 @@ export const MemoryLabBar: React.FC = () => {
         : tokens.status.healthy;
 
   const inspectorOpen = Boolean(selectedEntityId);
-  const leftOpen = !inspectorOpen && leftPanel !== 'none';
+  const leftOpen = leftPanel !== 'none';
 
   return (
     <div
@@ -45,7 +45,7 @@ export const MemoryLabBar: React.FC = () => {
       style={{
         position: 'fixed',
         bottom: activeScenarioId ? 156 : 56,
-        left: inspectorOpen ? 14 : leftOpen ? 312 : '50%',
+        left: leftOpen ? 312 : inspectorOpen ? 14 : '50%',
         transform: inspectorOpen || leftOpen ? 'none' : 'translateX(-50%)',
         zIndex: 41,
         borderRadius: 12,
@@ -53,11 +53,14 @@ export const MemoryLabBar: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         gap: 12,
-        maxWidth: inspectorOpen
-          ? 'calc(100vw - 392px)'
-          : leftOpen
-            ? 'calc(100vw - 326px)'
-            : 'calc(100vw - 28px)',
+        maxWidth:
+          leftOpen && inspectorOpen
+            ? 'calc(100vw - 690px)'
+            : inspectorOpen
+              ? 'calc(100vw - 392px)'
+              : leftOpen
+                ? 'calc(100vw - 326px)'
+                : 'calc(100vw - 28px)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>

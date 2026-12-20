@@ -1,14 +1,12 @@
 import { create } from 'zustand';
 import type { ScenarioId, ThemeMode, ZoomLevel } from '../schema/types';
-import { CAMERA_PRESETS, getEntityFocusCamera, hasAnchorInLevel } from '../schema/spatial';
+import { CAMERA_PRESETS } from '../schema/spatial';
 import { getEntityById } from '../data/registry';
 import { getScenarioById } from '../data/scenarios';
 
 export interface SelectEntityOptions {
-  /** Automatically fly camera & jump to the entity's corresponding view (default: true) */
-  autoFly?: boolean;
-  /** When clicking 3D geometry already inside L3, keep focus within L3 instead of jumping back to L1/L2 */
-  preferCurrentLevel?: boolean;
+  /** Switch to the entity's layer standard view (CAMERA_PRESETS[layer]) without zooming in closely (default: false) */
+  jumpToView?: boolean;
 }
 
 export interface CameraGoal {
@@ -128,7 +126,7 @@ export interface AppState {
 export const useAppStore = create<AppState>((set) => ({
   level: 'L0',
   cameraLodZone: 'L0',
-  theme: 'dark',
+  theme: 'light',
   selectedEntityId: null,
   hoveredEntityId: null,
 
@@ -184,55 +182,47 @@ export const useAppStore = create<AppState>((set) => ({
         return { selectedEntityId: null };
       }
 
-      const autoFly = options?.autoFly ?? true;
-      if (!autoFly) {
+      const jumpToView = options?.jumpToView ?? false;
+      if (!jumpToView) {
+        // Direct 3D component click: select & inspect in place without zooming in or closing sidebar
         return {
           selectedEntityId: id,
-          leftPanel: 'none',
         };
       }
 
       const entity = getEntityById(id);
-      let targetLevel: ZoomLevel = s.level;
+      const targetLevel: ZoomLevel =
+        id === 'fcvm-rack' ? 'L2' : (entity?.layer ?? s.level);
+      const currentZone: ZoomLevel = s.level === 'L3' ? 'L3' : s.cameraLodZone;
 
-      if (id === 'fcvm-rack') {
-        targetLevel = 'L2';
-      } else if (options?.preferCurrentLevel && s.level === 'L3' && hasAnchorInLevel(id, 'L3')) {
-        targetLevel = 'L3';
-      } else if (entity) {
-        targetLevel = entity.layer;
+      // Already viewing the target layer -> keep calm framing without zooming in
+      if (currentZone === targetLevel && s.level === targetLevel) {
+        return {
+          selectedEntityId: id,
+        };
       }
 
-      const cam = getEntityFocusCamera(id, targetLevel);
+      const preset = CAMERA_PRESETS[targetLevel];
       const nextNonce = Math.abs(s.cameraGoal?.nonce ?? 0) + 1;
 
       return {
         selectedEntityId: id,
-        leftPanel: 'none',
         level: targetLevel,
         cameraLodZone:
           s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
         cameraGoal: {
-          position: cam.position,
-          target: cam.target,
+          position: preset.position,
+          target: preset.target,
           nonce: nextNonce,
         },
       };
     }),
   hoverEntity: (id) => set({ hoveredEntityId: id }),
-  setLeftPanel: (leftPanel) =>
-    set((s) => ({
-      leftPanel,
-      selectedEntityId: leftPanel !== 'none' ? null : s.selectedEntityId,
-    })),
+  setLeftPanel: (leftPanel) => set({ leftPanel }),
   toggleLeftPanel: (panel) =>
-    set((s) => {
-      const next: LeftPanelMode = s.leftPanel === panel ? 'none' : panel;
-      return {
-        leftPanel: next,
-        selectedEntityId: next !== 'none' ? null : s.selectedEntityId,
-      };
-    }),
+    set((s) => ({
+      leftPanel: s.leftPanel === panel ? 'none' : panel,
+    })),
   setMemoryLabOpen: (memoryLabOpen) => set({ memoryLabOpen }),
   toggleZenMode: () =>
     set((s) => ({

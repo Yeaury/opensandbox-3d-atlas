@@ -232,7 +232,7 @@ export const InspectorDrawer: React.FC = () => {
                   type="button"
                   onClick={() => {
                     if (peer) {
-                      selectEntity(peer.id);
+                      selectEntity(peer.id, { jumpToView: true });
                     }
                   }}
                   style={{
