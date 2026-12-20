@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import { FlamePrismRelief } from '../../primitives/SvgRelief';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
@@ -263,6 +264,8 @@ export const FirecrackerFlameCore: React.FC<FirecrackerFlameCoreProps> = ({
           />
         </mesh>
       </group>
+
+      <SelectionBeacon size={size} color={cat.primary} active={isSelected} />
 
       {/* Floating SpatialTag anchored inside Deck 02 band with CAD leader straight to VMM Flame Core */}
       {showLabels && (

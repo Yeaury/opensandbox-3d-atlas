@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
   accentEmissiveProps,
@@ -33,7 +34,7 @@ export const L3UblkRingBridge: React.FC<L3UblkRingBridgeProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { theme, isDark, isHighlighted, interaction } = useEntityModelState(
+  const { theme, isDark, isSelected, isHighlighted, interaction } = useEntityModelState(
     'host-ublk-devices',
     'storage',
     scenarioActive,
@@ -142,6 +143,8 @@ export const L3UblkRingBridge: React.FC<L3UblkRingBridgeProps> = ({
         />
       </mesh>
 
+      <SelectionBeacon size={size} color={cat.primary} active={isSelected} />
+
       {showLabels && (
         <SpatialTag
           position={[-0.35, 0.24, d / 2 + 0.58]}
@@ -199,7 +202,7 @@ export const L3DartHexCluster: React.FC<L3DartHexClusterProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { isDark, isHighlighted, interaction } = useEntityModelState(
+  const { isDark, isSelected, isHighlighted, interaction } = useEntityModelState(
     'dart-p2p',
     'network',
     scenarioActive || storageFlowActive,
@@ -296,6 +299,8 @@ export const L3DartHexCluster: React.FC<L3DartHexClusterProps> = ({
         />
       </mesh>
 
+      <SelectionBeacon size={[1.7, 1.05, 1.65]} color={cat.primary} active={isSelected} position={[0, 0.12, 0]} />
+
       {showLabels && (
         <SpatialTag
           position={[-0.25, 0.78, 0.25]}
@@ -360,7 +365,7 @@ export const L3XfsPlatterCowDeck: React.FC<L3XfsPlatterCowDeckProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { isDark, isHighlighted, interaction } = useEntityModelState(
+  const { isDark, isSelected, isHighlighted, interaction } = useEntityModelState(
     'host-xfs-reflink',
     'storage',
     scenarioActive || storageFlowActive,
@@ -546,6 +551,8 @@ export const L3XfsPlatterCowDeck: React.FC<L3XfsPlatterCowDeckProps> = ({
         );
       })}
 
+      <SelectionBeacon size={[3.75, 1.05, 2.85]} color={cat.primary} active={isSelected} position={[0, 0.14, 0]} />
+
       {showLabels && (
         <SpatialTag
           position={[2.75, 0.34, -0.1]}
@@ -621,7 +628,7 @@ export const L3PrivateNetSlot: React.FC<L3PrivateNetSlotProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { isDark, isHighlighted, interaction } = useEntityModelState(
+  const { isDark, isSelected, isHighlighted, interaction } = useEntityModelState(
     'prewarmed-net-slots',
     'network',
     scenarioActive || netFlowActive,
@@ -726,6 +733,8 @@ export const L3PrivateNetSlot: React.FC<L3PrivateNetSlotProps> = ({
           />
         </mesh>
       ))}
+
+      <SelectionBeacon size={[4.25, 0.85, 1.85]} color={cat.primary} active={isSelected} position={[0, 0.02, 0]} />
 
       {showLabels && (
         <SpatialTag

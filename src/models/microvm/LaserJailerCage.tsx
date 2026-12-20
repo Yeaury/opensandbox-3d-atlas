@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import { PadlockRelief } from '../../primitives/SvgRelief';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
@@ -33,7 +34,7 @@ export const LaserJailerCage: React.FC<LaserJailerCageProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { cat, isHighlighted, interaction } = useEntityModelState(
+  const { cat, isSelected, isHighlighted, interaction } = useEntityModelState(
     'jailer-cage',
     'security',
     scenarioActive,
@@ -197,6 +198,8 @@ export const LaserJailerCage: React.FC<LaserJailerCageProps> = ({
           />
         </group>
       ))}
+
+      <SelectionBeacon size={[w, visualH, d]} color={beamColor} active={isSelected} />
 
       {/* Floating SpatialTag pinned to front-left corner padlock with CAD leader */}
       {showLabels && (

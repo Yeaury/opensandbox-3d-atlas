@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { ArchShell, type BaseModelProps, type EntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import {
   accentEmissiveProps,
   anodizedMetalProps,
@@ -337,6 +338,7 @@ const XfsDiskPlattersBody: React.FC<XfsDiskPlattersBodyProps> = ({
                 <cylinderGeometry args={[0.032, 0.032, 1.15, 10]} />
                 <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
               </mesh>
+              <SelectionBeacon size={[2.95, 0.62, 1.95]} color={cat.primary} active={state.isSelected} position={[0, 0.14, 0]} />
             </group>
           ) : (
             <group raycast={() => null}>

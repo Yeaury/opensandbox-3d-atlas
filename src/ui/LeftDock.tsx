@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderTree, Play, Search, Sparkles, X } from 'lucide-react';
 import type { ZoomLevel } from '../schema/types';
 import { SCENARIOS } from '../data/scenarios';
@@ -21,6 +21,7 @@ const LAYER_NAMES: Record<ZoomLevel, string> = {
  */
 export const LeftDock: React.FC = () => {
   const [query, setQuery] = useState('');
+  const entityItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const leftPanel = useAppStore((s) => s.leftPanel);
   const zenMode = useAppStore((s) => s.zenMode);
@@ -34,6 +35,15 @@ export const LeftDock: React.FC = () => {
   const selectEntity = useAppStore((s) => s.selectEntity);
 
   const tokens = THEME_TOKENS[theme];
+
+  // Auto-scroll the selected component row into view when clicking in 3D or switching via Inspector links
+  useEffect(() => {
+    if (leftPanel !== 'atlas' || !selectedEntityId) return;
+    const btn = entityItemRefs.current.get(selectedEntityId);
+    if (btn) {
+      btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [leftPanel, selectedEntityId]);
 
   const filteredEntities = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -227,46 +237,81 @@ export const LeftDock: React.FC = () => {
                     return (
                       <button
                         key={entity.id}
+                        ref={(el) => {
+                          if (el) entityItemRefs.current.set(entity.id, el);
+                          else entityItemRefs.current.delete(entity.id);
+                        }}
                         type="button"
                         onClick={() => selectEntity(entity.id, { jumpToView: true })}
                         style={{
                           textAlign: 'left',
-                          padding: '6px 8px',
-                          borderRadius: 8,
-                          background: selected ? 'var(--accent-soft)' : 'transparent',
-                          border: `1px solid ${selected ? 'var(--border-strong)' : 'transparent'}`,
+                          padding: selected ? '7px 9px' : '6px 8px',
+                          borderRadius: 9,
+                          background: selected ? cat.badgeBg : 'transparent',
+                          border: `1.5px solid ${selected ? cat.primary : 'transparent'}`,
+                          borderLeft: selected ? `4px solid ${cat.primary}` : '1.5px solid transparent',
+                          boxShadow: selected
+                            ? `0 4px 14px color-mix(in srgb, ${cat.primary} 22%, transparent)`
+                            : 'none',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 8,
+                          transition: 'all 140ms ease',
                         }}
                       >
                         <span
                           style={{
-                            width: 7,
-                            height: 7,
+                            width: selected ? 9 : 7,
+                            height: selected ? 9 : 7,
                             borderRadius: '50%',
                             background: cat.primary,
+                            boxShadow: selected ? `0 0 0 3px color-mix(in srgb, ${cat.primary} 28%, transparent)` : 'none',
                             flexShrink: 0,
                           }}
                         />
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div
                             style={{
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: 'var(--text-primary)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
                             }}
                           >
-                            {entity.title}
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: selected ? 750 : 600,
+                                color: selected ? cat.badgeText : 'var(--text-primary)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {entity.title}
+                            </span>
+                            {selected && (
+                              <span
+                                className="mono"
+                                style={{
+                                  fontSize: 9,
+                                  fontWeight: 700,
+                                  padding: '1px 5px',
+                                  borderRadius: 5,
+                                  background: cat.primary,
+                                  color: '#ffffff',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                已选
+                              </span>
+                            )}
                           </div>
                           <div
                             className="mono"
                             style={{
                               fontSize: 10,
-                              color: 'var(--text-muted)',
+                              color: selected ? 'var(--text-secondary)' : 'var(--text-muted)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',

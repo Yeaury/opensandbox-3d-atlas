@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import type { EntityCategory } from '../../schema/types';
 import type { ThemeTokens } from '../../theme/tokens';
 import { accentEmissiveProps, anodizedMetalProps } from '../../theme/materials';
@@ -72,7 +73,7 @@ export const OverlaybdWaferStack: React.FC<OverlaybdWaferStackProps> = ({
   tokens,
   showLabels,
 }) => {
-  const { isDark, isHighlighted, interaction } = useEntityModelState(
+  const { isDark, isSelected, isHighlighted, interaction } = useEntityModelState(
     'overlaybd-ublkd',
     'storage',
     scenarioActive,
@@ -264,6 +265,8 @@ export const OverlaybdWaferStack: React.FC<OverlaybdWaferStackProps> = ({
           </mesh>
         );
       })}
+
+      <SelectionBeacon size={[2.95, 1.35, 2.95]} color={storageCat.primary} active={isSelected} position={[0, -2.25, 0]} />
 
       {/* V-02: Anchor OverlayBD label on left outer margin with CAD leader straight onto top octagonal wafer */}
       {showLabels && (

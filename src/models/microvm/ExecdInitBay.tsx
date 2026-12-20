@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
   accentEmissiveProps,
@@ -389,6 +390,8 @@ export const ExecdInitBay: React.FC<ExecdInitBayProps> = ({
           </mesh>
         </group>
       </group>
+
+      <SelectionBeacon size={size} color={cat.primary} active={isSelected} />
 
       {/* Main floating SpatialTag (never assigns PID 1 badge to execd) */}
       {showLabels && (

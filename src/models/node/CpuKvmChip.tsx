@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { ArchShell, type BaseModelProps, type EntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import {
   accentEmissiveProps,
   anodizedMetalProps,
@@ -326,6 +327,7 @@ const CpuKvmChipBody: React.FC<CpuKvmChipBodyProps> = ({
                 <cylinderGeometry args={[0.032, 0.032, 1.05, 10]} />
                 <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
               </mesh>
+              <SelectionBeacon size={[2.65, 0.56, 1.85]} color={cat.primary} active={state.isSelected} position={[0, 0.12, 0]} />
             </group>
           ) : (
             <group raycast={() => null}>

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
   accentEmissiveProps,
@@ -403,6 +404,8 @@ export const DimmRamRack: React.FC<DimmRamRackProps> = ({
           />
         </mesh>
       ))}
+
+      <SelectionBeacon size={size} color={arenaBorderColor} active={isSelected} />
 
       {/* Floating SpatialTag with live DIMM memory partition telemetry */}
       {showLabels && (

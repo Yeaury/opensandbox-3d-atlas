@@ -7,6 +7,7 @@ import { THEME_TOKENS } from '../../theme/tokens';
 import { accentEmissiveProps, anodizedMetalProps } from '../../theme/materials';
 import { useAppStore } from '../../store/useAppStore';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { FlamePrismRelief } from '../../primitives/SvgRelief';
 
@@ -441,7 +442,8 @@ export const BladeRackV2: React.FC<BladeRackV2Props> = ({
       ))}
 
       {/* Subtle selection boundary wireframe when rack is highlighted */}
-      {isRackHighlighted && (
+      <SelectionBeacon size={[rw, rh, rd]} color={rackAccent} active={rackState.isSelected} />
+      {isRackHighlighted && !rackState.isSelected && (
         <mesh raycast={() => null}>
           <boxGeometry args={[rw, rh, rd]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -529,6 +531,7 @@ export const BladeRackV2: React.FC<BladeRackV2Props> = ({
         </mesh>
 
         {/* Bright cyan outer selection halo frame */}
+        <SelectionBeacon size={[hw, hh, hd]} color={heroCyan} active={heroState.isSelected} />
         <mesh raycast={() => null}>
           <boxGeometry args={[hw + 0.08, hh + 0.08, hd + 0.08]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />

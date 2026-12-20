@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import { useEntityModelState } from '../../primitives/ArchShell';
+import { SelectionBeacon } from '../../primitives/SelectionBeacon';
 import type { EntityCategory } from '../../schema/types';
 import type { ThemeTokens } from '../../theme/tokens';
 import {
@@ -444,6 +445,8 @@ export const VirtioPcieDeck: React.FC<VirtioPcieDeckProps> = ({
           </group>
         );
       })}
+
+      <SelectionBeacon size={size} color={cat.primary} active={isSelected} />
 
       {/* Main Guest Linux Kernel label anchored on Deck 03's open right outer apron with CAD leader line to motherboard */}
       {showLabels && (

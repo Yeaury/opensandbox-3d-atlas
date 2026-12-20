@@ -140,3 +140,16 @@ button:focus-visible {
   opacity: 0.82;
   font-family: var(--font-mono);
 }
+
+.spatial-tag-wrap[data-selected='true'] .spatial-label {
+  border-width: 2px !important;
+  border-color: var(--tag-accent, var(--accent)) !important;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tag-accent, var(--accent)) 26%, transparent),
+    0 10px 26px color-mix(in srgb, var(--tag-accent, var(--accent)) 34%, rgba(15, 23, 42, 0.24));
+  transform: scale(1.09) !important;
+}
+
+.spatial-tag-wrap[data-selected='true'] .spatial-label-title {
+  font-weight: 750;
+}

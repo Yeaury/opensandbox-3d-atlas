@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from './SpatialTag';
+import { SelectionBeacon } from './SelectionBeacon';
 import type { EntityCategory } from '../schema/types';
 import { THEME_TOKENS, type ThemeTokens } from '../theme/tokens';
 import { accentEmissiveProps, anodizedMetalProps } from '../theme/materials';
@@ -224,6 +225,9 @@ export const ArchShell: React.FC<ArchShellProps> = ({
 
       {/* Model-specific bespoke 3D hardware geometry */}
       {typeof children === 'function' ? children(state) : children}
+
+      {/* Unmistakable 3D CAD selection reticle + pulsing floor frame when selected */}
+      <SelectionBeacon size={size} color={accentCol} active={isSelected} />
 
       {/* Crisp 1:1 native-pixel floating spatial chip with CAD surface pin + leader line */}
       {showLabels && labelVisible && (
