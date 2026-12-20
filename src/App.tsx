@@ -18,21 +18,24 @@ import { InspectorDrawer } from './ui/InspectorDrawer';
 
 const WorldStage: React.FC = () => {
   const level = useAppStore((s) => s.level);
+  const isL3 = level === 'L3';
 
   return (
     <>
       <SceneLighting />
       <CameraRig />
       <SpatialTagProjector />
-      {level === 'L3' ? (
-        <L3MicroVMScene />
-      ) : (
+      {/* Keep both stages mounted in GPU memory; toggle visible & park hidden stage far off-axis for zero ghost raycasts & <16ms instant switching */}
+      <group visible={!isL3} position={[0, isL3 ? -5000 : 0, 0]}>
         <L0ClusterScene>
           <L1NodeScene>
             <L2FastletScene />
           </L1NodeScene>
         </L0ClusterScene>
-      )}
+      </group>
+      <group visible={isL3} position={[0, isL3 ? 0 : -5000, 0]}>
+        <L3MicroVMScene />
+      </group>
     </>
   );
 };

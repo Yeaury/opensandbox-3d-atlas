@@ -29,16 +29,27 @@ export const CameraRig: React.FC = () => {
   const navMode = useAppStore((s) => s.navMode);
   const handToolActive = useAppStore((s) => s.handToolActive);
 
-  // Smooth camera transition target
+  // Smooth cubic ease-out camera transition state (zero exponential tail crawl)
   const animRef = useRef<{
     active: boolean;
+    elapsed: number;
+    duration: number;
+    startPos: THREE.Vector3;
+    startLook: THREE.Vector3;
     targetPos: THREE.Vector3;
     targetLook: THREE.Vector3;
   }>({
     active: false,
+    elapsed: 0,
+    duration: 0.52,
+    startPos: new THREE.Vector3(...CAMERA_PRESETS.L0.position),
+    startLook: new THREE.Vector3(...CAMERA_PRESETS.L0.target),
     targetPos: new THREE.Vector3(...CAMERA_PRESETS.L0.position),
     targetLook: new THREE.Vector3(...CAMERA_PRESETS.L0.target),
   });
+
+  // Track previous stage kind so L0-L2 <-> L3 portal switches cut cleanly instead of flying across unrelated coordinates
+  const prevIsL3Ref = useRef<boolean>(level === 'L3');
 
   // Active keyboard keys for WASD/QE free flight
   const keysRef = useRef<Set<string>>(new Set());
@@ -69,29 +80,95 @@ export const CameraRig: React.FC = () => {
   const lookSampleVec = useRef(new THREE.Vector3());
   const eulerRef = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
 
+  const computeLodZoneForPose = (pos: THREE.Vector3, look: THREE.Vector3): WorldLabelScope => {
+    const distFastlet = pos.distanceTo(FASTLET_1_CENTER);
+    const distNodeA = pos.distanceTo(NODE_A_CENTER);
+    const targetFastlet = look.distanceTo(FASTLET_1_CENTER);
+    const targetNodeA = look.distanceTo(NODE_A_CENTER);
+    if (distFastlet <= 22.0 && targetFastlet <= 4.6) return 'L2';
+    if (distNodeA <= 36.5 && targetNodeA <= 7.5) return 'L1';
+    return 'L0';
+  };
+
+  const beginFlight = (
+    destPos: [number, number, number],
+    destLook: [number, number, number],
+    portalCut: boolean,
+  ) => {
+    const ctrl = controlsRef.current;
+    const anim = animRef.current;
+    anim.targetPos.set(...destPos);
+    anim.targetLook.set(...destLook);
+
+    // Pre-commit target LOD zone ONCE before flight starts so zero mid-flight React/chassis re-renders occur!
+    const st = useAppStore.getState();
+    if (st.level !== 'L3') {
+      st.setCameraLodZone(computeLodZoneForPose(anim.targetPos, anim.targetLook));
+    }
+
+    if (portalCut) {
+      // Crisp micro-settle cut when entering/exiting independent L3 workbench (no dizzying 50m sweep!)
+      anim.startLook.copy(anim.targetLook);
+      anim.startPos
+        .copy(anim.targetPos)
+        .sub(anim.targetLook)
+        .multiplyScalar(1.06)
+        .add(anim.targetLook);
+      camera.position.copy(anim.startPos);
+      if (ctrl && st.navMode === 'orbit') {
+        ctrl.target.copy(anim.startLook);
+        ctrl.enableDamping = false;
+        ctrl.update();
+      } else {
+        camera.lookAt(anim.startLook);
+      }
+      anim.elapsed = 0;
+      anim.duration = 0.24;
+      anim.active = true;
+      return;
+    }
+
+    anim.startPos.copy(camera.position);
+    if (ctrl && st.navMode === 'orbit') {
+      anim.startLook.copy(ctrl.target);
+      ctrl.enableDamping = false;
+    } else {
+      camera.getWorldDirection(forwardVec.current);
+      anim.startLook.copy(camera.position).addScaledVector(forwardVec.current, 14);
+    }
+
+    const moveDist = anim.startPos.distanceTo(anim.targetPos);
+    anim.elapsed = 0;
+    anim.duration = Math.max(0.32, Math.min(0.56, 0.3 + moveDist * 0.008));
+    anim.active = true;
+  };
+
   // Fly to level default camera whenever user manually switches L0/L1/L2/L3
   // (skipped when an explicit positive cameraGoal was dispatched atomically in the same store transition)
   useEffect(() => {
+    const isL3 = level === 'L3';
+    const crossedPortal = prevIsL3Ref.current !== isL3;
     const goal = useAppStore.getState().cameraGoal;
     if (goal && goal.nonce > 0) return;
+    prevIsL3Ref.current = isL3;
     const preset = CAMERA_PRESETS[level];
-    animRef.current.targetPos.set(...preset.position);
-    animRef.current.targetLook.set(...preset.target);
-    animRef.current.active = true;
+    beginFlight(preset.position, preset.target, crossedPortal);
   }, [level]);
 
-  // Trigger smooth flight on explicit flyTo / resetCamera / Focus (F) / CAD Top-Front-Side clicks
+  // Trigger smooth flight on explicit flyTo / resetCamera / Focus (F) / CAD Top-Front-Side / Scenario jumps
   useEffect(() => {
     if (!cameraGoal) return;
+    const st = useAppStore.getState();
+    const isL3 = st.level === 'L3';
+    const crossedPortal = prevIsL3Ref.current !== isL3;
+    prevIsL3Ref.current = isL3;
+
     if (cameraGoal.nonce < 0) {
-      const preset = CAMERA_PRESETS[useAppStore.getState().level];
-      animRef.current.targetPos.set(...preset.position);
-      animRef.current.targetLook.set(...preset.target);
+      const preset = CAMERA_PRESETS[st.level];
+      beginFlight(preset.position, preset.target, crossedPortal);
     } else {
-      animRef.current.targetPos.set(...cameraGoal.position);
-      animRef.current.targetLook.set(...cameraGoal.target);
+      beginFlight(cameraGoal.position, cameraGoal.target, crossedPortal);
     }
-    animRef.current.active = true;
   }, [cameraGoal]);
 
   // Keep OrbitControls target aligned seamlessly when toggling between Fly and Orbit modes
@@ -115,7 +192,10 @@ export const CameraRig: React.FC = () => {
     const ctrl = controlsRef.current;
     if (!ctrl) return;
     const onStart = () => {
-      animRef.current.active = false;
+      if (animRef.current.active) {
+        animRef.current.active = false;
+        ctrl.enableDamping = true;
+      }
     };
     ctrl.addEventListener('start', onStart);
     return () => {
@@ -158,6 +238,7 @@ export const CameraRig: React.FC = () => {
 
       if (state.navMode === 'fly') {
         animRef.current.active = false;
+        if (controlsRef.current) controlsRef.current.enableDamping = true;
         eulerRef.current.setFromQuaternion(camera.quaternion, 'YXZ');
         dragRef.current = {
           active: true,
@@ -213,6 +294,7 @@ export const CameraRig: React.FC = () => {
       if (useAppStore.getState().navMode !== 'fly') return;
       e.preventDefault();
       animRef.current.active = false;
+      if (controlsRef.current) controlsRef.current.enableDamping = true;
       camera.getWorldDirection(forwardVec.current);
       const step = -Math.sign(e.deltaY) * Math.min(2.2, Math.abs(e.deltaY) * 0.015);
       camera.position.addScaledVector(forwardVec.current, step);
@@ -250,6 +332,7 @@ export const CameraRig: React.FC = () => {
       ) {
         keysRef.current.add(code);
         animRef.current.active = false;
+        if (controlsRef.current) controlsRef.current.enableDamping = true;
       }
     };
 
@@ -357,9 +440,9 @@ export const CameraRig: React.FC = () => {
       }
     }
 
-    // 2. Continuous real-time 3D distance + gaze-target LOD tracker inside unified L0-L2 world (with hysteresis)
+    // 2. Continuous real-time 3D distance + gaze-target LOD tracker during manual exploration (paused during scripted flight!)
     const st = useAppStore.getState();
-    if (st.level !== 'L3') {
+    if (st.level !== 'L3' && !animRef.current.active) {
       let gazeTarget: THREE.Vector3;
       if (ctrl && st.navMode === 'orbit') {
         gazeTarget = ctrl.target;
@@ -399,30 +482,34 @@ export const CameraRig: React.FC = () => {
       }
     }
 
-    // 3. Smooth flight animation when switching L0–L3, pressing F (Focus), or CAD views
-    if (!animRef.current.active) return;
+    // 3. Snappy cubic ease-out flight animation (zero damping drag, zero slow exponential tail)
+    const anim = animRef.current;
+    if (!anim.active) return;
 
-    const alpha = 1 - Math.exp(-5.8 * dt);
-    camera.position.lerp(animRef.current.targetPos, alpha);
+    anim.elapsed += dt;
+    const u = Math.min(1, anim.elapsed / anim.duration);
+    const ease = 1 - Math.pow(1 - u, 3);
 
-    if (ctrl && useAppStore.getState().navMode === 'orbit') {
-      ctrl.target.lerp(animRef.current.targetLook, alpha);
+    camera.position.lerpVectors(anim.startPos, anim.targetPos, ease);
+
+    if (ctrl && st.navMode === 'orbit') {
+      ctrl.target.lerpVectors(anim.startLook, anim.targetLook, ease);
       ctrl.update();
-      if (
-        camera.position.distanceTo(animRef.current.targetPos) < 0.04 &&
-        ctrl.target.distanceTo(animRef.current.targetLook) < 0.04
-      ) {
-        camera.position.copy(animRef.current.targetPos);
-        ctrl.target.copy(animRef.current.targetLook);
+      if (u >= 1) {
+        camera.position.copy(anim.targetPos);
+        ctrl.target.copy(anim.targetLook);
+        ctrl.enableDamping = true;
         ctrl.update();
-        animRef.current.active = false;
+        anim.active = false;
       }
     } else {
-      camera.lookAt(animRef.current.targetLook);
-      if (camera.position.distanceTo(animRef.current.targetPos) < 0.04) {
-        camera.position.copy(animRef.current.targetPos);
-        camera.lookAt(animRef.current.targetLook);
-        animRef.current.active = false;
+      lookSampleVec.current.lerpVectors(anim.startLook, anim.targetLook, ease);
+      camera.lookAt(lookSampleVec.current);
+      if (u >= 1) {
+        camera.position.copy(anim.targetPos);
+        camera.lookAt(anim.targetLook);
+        if (ctrl) ctrl.enableDamping = true;
+        anim.active = false;
       }
     }
   });

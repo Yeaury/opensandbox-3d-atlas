@@ -260,6 +260,15 @@ function buildCadLeaderPath(
   };
 }
 
+function isObjectVisibleInHierarchy(obj: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 /**
  * Mount ONCE inside <Canvas>. Projects all registered SpatialTag card & surface-pin anchors in one
  * useFrame pass, runs 2D decluttering, and writes synchronized DOM transforms + SVG CAD leader lines.
@@ -309,7 +318,7 @@ export const SpatialTagProjector: React.FC = () => {
       const pinAnchor = pinAnchorMap.get(id) ?? labelAnchor;
       if (!el) continue;
 
-      if (!tag.visible || !labelAnchor || !pinAnchor) {
+      if (!tag.visible || !labelAnchor || !pinAnchor || !isObjectVisibleInHierarchy(labelAnchor)) {
         hiddenIds.push(id);
         continue;
       }

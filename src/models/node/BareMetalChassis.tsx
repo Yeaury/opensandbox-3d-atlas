@@ -691,39 +691,37 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
             />
           </RoundedBox>
 
-          {/* Upper front 4U server header bezel with ventilated louvers & system health LEDs (solid L0 mode only — open X-Ray in L1 cutaway!) */}
-          {!isCutaway && (
-            <>
-              <RoundedBox
-                args={[w - 0.16, 0.22, 0.14]}
-                radius={0.03}
-                smoothness={2}
-                position={[0, h / 2 - 0.11, d / 2 - 0.06]}
-              >
-                <meshPhysicalMaterial
-                  {...anodizedMetalProps(tokens, {
-                    variant: 'dark',
-                    map: ventTex,
-                    highlighted: isSelected,
-                    accentColor: cat.primary,
-                  })}
-                />
-              </RoundedBox>
-              {/* Front-left server status LED triad (Power emerald, Link cyan, ID accent) */}
-              <mesh position={[-w / 2 + 0.55, h / 2 - 0.11, d / 2 + 0.02]}>
-                <boxGeometry args={[0.16, 0.06, 0.025]} />
-                <meshStandardMaterial {...accentEmissiveProps(tokens, tokens.status.healthy, { active: true })} />
-              </mesh>
-              <mesh position={[-w / 2 + 0.82, h / 2 - 0.11, d / 2 + 0.02]}>
-                <boxGeometry args={[0.16, 0.06, 0.025]} />
-                <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: isSelected })} />
-              </mesh>
-              <mesh position={[-w / 2 + 1.09, h / 2 - 0.11, d / 2 + 0.02]}>
-                <boxGeometry args={[0.16, 0.06, 0.025]} />
-                <meshStandardMaterial {...accentEmissiveProps(tokens, tokens.categories.network.primary, { active: isPeerNode && isSelected })} />
-              </mesh>
-            </>
-          )}
+          {/* Upper front 4U server header bezel with ventilated louvers & system health LEDs (kept mounted via visible to avoid mid-flight mount hitch!) */}
+          <group visible={!isCutaway}>
+            <RoundedBox
+              args={[w - 0.16, 0.22, 0.14]}
+              radius={0.03}
+              smoothness={2}
+              position={[0, h / 2 - 0.11, d / 2 - 0.06]}
+            >
+              <meshPhysicalMaterial
+                {...anodizedMetalProps(tokens, {
+                  variant: 'dark',
+                  map: ventTex,
+                  highlighted: isSelected,
+                  accentColor: cat.primary,
+                })}
+              />
+            </RoundedBox>
+            {/* Front-left server status LED triad (Power emerald, Link cyan, ID accent) */}
+            <mesh position={[-w / 2 + 0.55, h / 2 - 0.11, d / 2 + 0.02]}>
+              <boxGeometry args={[0.16, 0.06, 0.025]} />
+              <meshStandardMaterial {...accentEmissiveProps(tokens, tokens.status.healthy, { active: true })} />
+            </mesh>
+            <mesh position={[-w / 2 + 0.82, h / 2 - 0.11, d / 2 + 0.02]}>
+              <boxGeometry args={[0.16, 0.06, 0.025]} />
+              <meshStandardMaterial {...accentEmissiveProps(tokens, cat.primary, { active: isSelected })} />
+            </mesh>
+            <mesh position={[-w / 2 + 1.09, h / 2 - 0.11, d / 2 + 0.02]}>
+              <boxGeometry args={[0.16, 0.06, 0.025]} />
+              <meshStandardMaterial {...accentEmissiveProps(tokens, tokens.categories.network.primary, { active: isPeerNode && isSelected })} />
+            </mesh>
+          </group>
 
           {/* Rear upper structural tie-bar & left/right upper side rails */}
           <mesh position={[0, h / 2 - 0.06, -d / 2 + 0.06]}>
@@ -797,7 +795,7 @@ export const BareMetalChassis: React.FC<BareMetalChassisProps> = ({
                   highlighted: isSelected,
                   accentColor: cat.primary,
                 })}
-                transparent={isCutaway}
+                transparent
                 opacity={isCutaway ? 0.6 : 0.96}
               />
             </mesh>

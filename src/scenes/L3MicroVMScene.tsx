@@ -473,7 +473,5 @@ const L3MicroVMStage: React.FC = () => {
 };
 
 export const L3MicroVMScene: React.FC = () => {
-  const level = useAppStore((s) => s.level);
-  if (level !== 'L3') return null;
   return <L3MicroVMStage />;
 };

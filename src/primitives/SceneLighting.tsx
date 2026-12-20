@@ -1,14 +1,41 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { Environment, Grid, Lightformer } from '@react-three/drei';
+import { L3_ENTITY_ANCHORS, getWorldEntityAnchor, hasAnchorInLevel } from '../schema/spatial';
+import { getEntityById } from '../data/registry';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 
 export const SceneLighting: React.FC = () => {
   const theme = useAppStore((s) => s.theme);
   const level = useAppStore((s) => s.level);
+  const selectedEntityId = useAppStore((s) => s.selectedEntityId);
   const tokens = THEME_TOKENS[theme];
   const s = tokens.scene;
   const isDark = theme === 'dark';
+
+  const selectionLightRef = useRef<THREE.PointLight>(null);
+
+  // Move single persistent selection accent light without ever changing WebGL NUM_POINT_LIGHTS (zero shader recompiles!)
+  useEffect(() => {
+    const light = selectionLightRef.current;
+    if (!light) return;
+    if (!selectedEntityId || !hasAnchorInLevel(selectedEntityId, level)) {
+      light.intensity = 0;
+      return;
+    }
+    const entity = getEntityById(selectedEntityId);
+    const accent = entity ? tokens.categories[entity.category].primary : tokens.categories.control.primary;
+    const anchor =
+      level === 'L3'
+        ? (L3_ENTITY_ANCHORS[selectedEntityId] ?? [0, 1, 0])
+        : getWorldEntityAnchor(selectedEntityId);
+
+    light.position.set(anchor[0], anchor[1] + 1.55, anchor[2] + 0.9);
+    light.color.set(accent);
+    light.intensity = isDark ? 3.4 : 1.75;
+    light.distance = level === 'L0' ? 11 : 8.5;
+  }, [selectedEntityId, level, theme, tokens, isDark]);
 
   return (
     <>
@@ -92,6 +119,9 @@ export const SceneLighting: React.FC = () => {
         distance={58}
         color={s.rimLightColor}
       />
+
+      {/* Persistent reusable selection accent light (intensity=0 when idle -> zero GLSL shader recompiles!) */}
+      <pointLight ref={selectionLightRef} intensity={0} distance={10} decay={2} />
 
       {/* Precision architectural blueprint grid */}
       <Grid

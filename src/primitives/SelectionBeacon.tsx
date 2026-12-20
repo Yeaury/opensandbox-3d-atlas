@@ -151,8 +151,6 @@ export const SelectionBeacon: React.FC<SelectionBeaconProps> = ({
 
   if (!active || !contourGeo) return null;
 
-  const lightRange = Math.max(3.6, Math.max(w, d) * 2.2);
-
   return (
     <group position={position} raycast={() => null}>
       {/* 1. Soft studio radial underglow pad strictly flush on floor plane */}
@@ -202,15 +200,6 @@ export const SelectionBeacon: React.FC<SelectionBeaconProps> = ({
           toneMapped={false}
         />
       </mesh>
-
-      {/* 4. Localized PBR rim point light casting genuine subtle accent sheen onto the selected hardware */}
-      <pointLight
-        position={[0, h * 0.55 + 0.5, d * 0.25]}
-        color={color}
-        intensity={isDark ? 3.2 : 1.7}
-        distance={lightRange}
-        decay={2}
-      />
     </group>
   );
 };
