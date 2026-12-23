@@ -196,5 +196,14 @@
     "category": "security",
     "label": "孤儿资源发现时与删除前双重权威确权",
     "detail": "NodeJanitor 监听本节点 Fastlet Pod 删除并在清理任意孤儿容器/网络槽/OCI 设备前实时查询 K8s API 复核 PodUID 与代际围栏。"
+  },
+  {
+    "id": "x-osb-k8s-snapshot-to-artifact-registry",
+    "from": "osb-k8s-snapshot",
+    "to": "artifact-registry",
+    "protocol": "OCI Distribution API (HTTPS Push/Pull · @sha256:)",
+    "category": "storage",
+    "label": "容器快照不可变镜像回推 (rootfs-v1 / qemu-v1)",
+    "detail": "节点亲和 image-committer 将 containerd.sock 提交的 rootfs-v1 或 qemu-v1（含 QMP VMState）快照镜像推送至 OCI 镜像仓库并回写不可变 @sha256: 摘要，供恢复期 Pod 与 vmstate-loader 拉取。"
   }
 ]

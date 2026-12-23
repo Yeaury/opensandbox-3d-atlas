@@ -21,7 +21,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { ZoomLevel } from '../schema/types';
-import { getEngineeringViewCamera, getEntityFocusCamera } from '../schema/spatial';
+import { getEngineeringViewCamera, getEntityFocusCamera, isWorkbenchLevel } from '../schema/spatial';
 import {
   getEffectiveL3DeckScopes,
   getEffectiveWorldScopes,
@@ -33,13 +33,34 @@ import {
 import { ALL_ENTITIES } from '../data/registry';
 
 const WORLD_BOOKMARKS: Array<{ id: WorldLabelScope; short: string; label: string; tip: string }> = [
-  { id: 'L0', short: 'L0', label: '集群全景', tip: '平滑飞至 L0 集群全景机位（不改变世界交互与连线，快捷键 1）' },
-  { id: 'L1', short: 'L1', label: '宿主机', tip: '平滑飞至 Worker Node A 宿主机机位（外部连线保持亮显，快捷键 2）' },
+  { id: 'L0', short: 'L0', label: '全景', tip: '平滑飞至 L0 集群与三路运行时全景（快捷键 1）' },
+  { id: 'L1', short: 'L1', label: '宿主', tip: '平滑飞至 Worker Node A 宿主机剖面（快捷键 2）' },
   { id: 'L2', short: 'L2', label: 'Fastlet', tip: '平滑飞至 Fastlet Pod #1 内部机位（快捷键 3）' },
 ];
 
+const WORKBENCH_BOOKMARKS: Array<{ id: 'L3' | 'L2-OSB' | 'L3-OSB'; short: string; label: string; tip: string }> = [
+  {
+    id: 'L3',
+    short: 'L3',
+    label: 'FCVM',
+    tip: 'FSB 显微台：单台 Firecracker MicroVM & OverlayBD 四层爆炸台（快捷键 4）',
+  },
+  {
+    id: 'L2-OSB',
+    short: 'OSB',
+    label: '容器池',
+    tip: 'OSB 工作台：零 FSB 纯 K8s 容器、Pool 预热池与快照恢复全景（快捷键 5）',
+  },
+  {
+    id: 'L3-OSB',
+    short: 'OSB',
+    label: '引擎显微',
+    tip: 'OSB 显微台：execd 多引擎/加固 × egress 五段安全管线双塔拆解（快捷键 6）',
+  },
+];
+
 const WORLD_SCOPE_ITEMS: Array<{ id: WorldLabelScope; title: string; sub: string; color: string }> = [
-  { id: 'L0', title: 'L0 控制面与制品', sub: 'OSB · K8s · FastPath · S3 · Node B', color: '#38bdf8' },
+  { id: 'L0', title: 'L0 控制面与三路后端', sub: 'OSB · Docker 单机 · K8s · FastPath · S3', color: '#38bdf8' },
   { id: 'L1', title: 'L1 宿主机与守护进程', sub: 'KVM · XFS · ublk · 5 DaemonSets · 容器 Pod', color: '#818cf8' },
   { id: 'L2', title: 'L2 Fastlet 内部', sub: 'Core · 水位液柱 · 防火墙金库 · 刀片阵列', color: '#34d399' },
 ];
@@ -49,6 +70,20 @@ const L3_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color:
   { id: 'deck3', title: 'Deck 03 · 内核与 VirtIO', sub: 'Guest Kernel · 4 VirtIO PCIe 卡', color: '#34d399' },
   { id: 'deck2', title: 'Deck 02 · VMM 与安全笼', sub: 'Firecracker · Jailer · VirtIO Balloon', color: '#c084fc' },
   { id: 'deck1', title: 'Deck 01 · 存储与网络底座', sub: 'OverlayBD · DART · XFS · vmtap0', color: '#f59e0b' },
+];
+
+const L2_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
+  { id: 'deck4', title: '区域 01 · Pool 预热池', sub: 'PoolReconciler · PackedSchedule · poolRef:"*"', color: '#38bdf8' },
+  { id: 'deck3', title: '区域 02 · Container Pod', sub: 'execd-installer · sandbox · task-executor · Sidecar', color: '#34d399' },
+  { id: 'deck2', title: '区域 03 · 节点快照工具链', sub: 'image-committer · qemu-v1 · vmstate-loader · OCI', color: '#f59e0b' },
+  { id: 'deck1', title: '区域 04 · Docker 单机对比', sub: 'DockerSandboxService · 零 K8s / 零 FSB 路线', color: '#818cf8' },
+];
+
+const L3_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
+  { id: 'deck4', title: 'Deck 04 · API 与策略控制面', sub: 'execd :44772 / cabundle · egress :18080 / 丢包遥测', color: '#38bdf8' },
+  { id: 'deck3', title: 'Deck 03 · 执行引擎与金库', sub: 'Jupyter/PTY/bwrap · MITM :18081 / SO_PEERCRED Vault', color: '#34d399' },
+  { id: 'deck2', title: 'Deck 02 · VFS 与 Sidecar 防线', sub: 'MergedView/inotify · 扫描检测隔离 & Forward :18082', color: '#f43f5e' },
+  { id: 'deck1', title: 'Deck 01 · 加固底座与防火墙', sub: 'Launcher/Cgroup QoS/eBPF · DNS :15353 & nftables', color: '#f59e0b' },
 ];
 
 export const TopBar: React.FC = () => {
@@ -109,21 +144,25 @@ export const TopBar: React.FC = () => {
   const effectiveWorld = getEffectiveWorldScopes({ labelScopeMode, cameraLodZone, worldLabelScopes });
   const effectiveL3 = getEffectiveL3DeckScopes({ labelScopeMode, l3DeckScopes });
 
+  const inWorkbench = isWorkbenchLevel(level);
+  const workbenchDeckItems =
+    level === 'L2-OSB' ? L2_OSB_DECK_ITEMS : level === 'L3-OSB' ? L3_OSB_DECK_ITEMS : L3_DECK_ITEMS;
+
   const allWorldEnabled = effectiveWorld.L0 && effectiveWorld.L1 && effectiveWorld.L2;
   const allL3Enabled = effectiveL3.deck4 && effectiveL3.deck3 && effectiveL3.deck2 && effectiveL3.deck1;
   const isAllPresetActive =
-    labelScopeMode === 'custom' && (level === 'L3' ? allL3Enabled : allWorldEnabled);
+    labelScopeMode === 'custom' && (inWorkbench ? allL3Enabled : allWorldEnabled);
 
   const labelButtonSummary = (() => {
     if (labelMode === 'off') return '标签 · 隐藏';
     if (labelMode === 'pins') return '标签 · 靶点';
     if (labelScopeMode === 'focus') return '标签 · 仅焦点';
     if (labelScopeMode === 'auto') {
-      return level === 'L3' ? '标签 · 全甲板' : `标签 · 自动(${cameraLodZone})`;
+      return inWorkbench ? '标签 · 全区' : `标签 · 自动(${cameraLodZone})`;
     }
-    if (level === 'L3') {
+    if (inWorkbench) {
       const count = (['deck4', 'deck3', 'deck2', 'deck1'] as L3DeckScope[]).filter((d) => effectiveL3[d]).length;
-      if (count === 4) return '标签 · 全甲板';
+      if (count === 4) return '标签 · 全区';
       if (count === 0) return '标签 · 仅焦点';
       return `标签 · ${count}/4层`;
     }
@@ -255,14 +294,14 @@ export const TopBar: React.FC = () => {
           title="展开/收起底部 L1 软内存回收水位滑块"
         >
           <Sliders size={13} />
-          <span>内存实验</span>
+          <span>水位</span>
         </button>
       </div>
 
-      {/* Center: Unified 3D World Camera Bookmarks (L0-L2) | Independent L3 Exploded Workbench */}
+      {/* Center: Unified 3D World Camera Bookmarks (L0-L2) | Independent FSB & OSB Exploded Workbenches */}
       <nav
         className="hud-glass"
-        aria-label="相机机位与显微台"
+        aria-label="相机机位与双轨显微台"
         style={{
           pointerEvents: 'auto',
           display: 'flex',
@@ -274,17 +313,17 @@ export const TopBar: React.FC = () => {
         }}
       >
         {WORLD_BOOKMARKS.map((item) => {
-          const active = level !== 'L3' && cameraLodZone === item.id;
+          const active = !inWorkbench && cameraLodZone === item.id;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => handleBookmarkClick(item.id)}
               className={`hud-pill ${active ? 'active' : ''}`}
-              style={{ padding: '5px 10px' }}
+              style={{ padding: '5px 8px' }}
               title={item.tip}
             >
-              <span className="mono" style={{ fontWeight: 700, fontSize: 10.5 }}>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 10 }}>
                 {item.short}
               </span>
               <span>{item.label}</span>
@@ -297,25 +336,31 @@ export const TopBar: React.FC = () => {
             width: 1,
             height: 16,
             background: 'var(--border-strong)',
-            margin: '0 3px',
+            margin: '0 2px',
             opacity: 0.7,
           }}
-          title="前方为连续大世界机位，右侧为单 VM 独立显微爆炸台"
+          title="左侧为连续大世界机位，右侧为 FSB 与 OSB 独立显微工作台"
         />
 
-        <button
-          type="button"
-          onClick={() => handleBookmarkClick('L3')}
-          className={`hud-pill ${level === 'L3' ? 'active' : ''}`}
-          style={{ padding: '5px 10px' }}
-          title="切换至独立单台 Firecracker MicroVM 四层显微爆炸拆解台 (快捷键 4)"
-        >
-          <Layers size={12.5} />
-          <span className="mono" style={{ fontWeight: 700, fontSize: 10.5 }}>
-            L3
-          </span>
-          <span>MicroVM 显微</span>
-        </button>
+        {WORKBENCH_BOOKMARKS.map((item) => {
+          const active = level === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleBookmarkClick(item.id)}
+              className={`hud-pill ${active ? 'active' : ''}`}
+              style={{ padding: '5px 8px' }}
+              title={item.tip}
+            >
+              <Layers size={11.5} />
+              <span className="mono" style={{ fontWeight: 700, fontSize: 10 }}>
+                {item.short}
+              </span>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       {/* Right: Navigation Mode, Hand Tool, Granular Label Scope Control & Theme Controls */}
@@ -463,12 +508,12 @@ export const TopBar: React.FC = () => {
                       border: '1px solid var(--border-subtle)',
                     }}
                     title={
-                      level === 'L3'
-                        ? '默认显示全部 4 层甲板标签'
+                      inWorkbench
+                        ? '默认显示当前显微台全部 4 个分区/甲板标签'
                         : '根据镜头在 3D 世界中的实时空间距离自动切换 L0 / L1 / L2 标签范围'
                     }
                   >
-                    {level === 'L3' ? '全甲板' : '随镜头自动'}
+                    {inWorkbench ? '全区显示' : '随镜头自动'}
                   </button>
                   <button
                     type="button"
@@ -504,11 +549,11 @@ export const TopBar: React.FC = () => {
               {/* 3. Granular Scope Multi-Select Toggles */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  {level === 'L3' ? '按甲板范围自由开关' : '按架构层级自由开关'}
+                  {inWorkbench ? '按工作台分区/甲板自由开关' : '按架构层级自由开关'}
                 </div>
 
-                {level === 'L3'
-                  ? L3_DECK_ITEMS.map((item) => {
+                {inWorkbench
+                  ? workbenchDeckItems.map((item) => {
                       const checked = effectiveL3[item.id];
                       return (
                         <button
@@ -660,7 +705,7 @@ export const TopBar: React.FC = () => {
           <Scan size={13} />
         </button>
 
-        {level !== 'L3' && (cameraLodZone === 'L1' || cameraLodZone === 'L2' || level === 'L2') && (
+        {!inWorkbench && (cameraLodZone === 'L1' || cameraLodZone === 'L2' || level === 'L2') && (
           <button
             type="button"
             className={`hud-pill ${highDensityVMs ? 'active' : ''}`}
@@ -712,7 +757,7 @@ export const ViewportControls: React.FC = () => {
 
   if (zenMode) return null;
 
-  const activeZone: ZoomLevel = level === 'L3' ? 'L3' : cameraLodZone;
+  const activeZone: ZoomLevel = isWorkbenchLevel(level) ? level : cameraLodZone;
 
   const snapView = (view: 'top' | 'front' | 'side') => {
     const cam = getEngineeringViewCamera(view, activeZone);

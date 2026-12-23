@@ -4,6 +4,7 @@ import { SpatialTag } from '../primitives/SpatialTag';
 import {
   FASTLET_1_WORLD,
   L0_CONTROL_BOXES,
+  L1_NODE_LOCAL_BOXES,
   NODE_A_DART_ANTENNA_WORLD,
   NODE_A_ORIGIN,
   NODE_B_DART_ANTENNA_WORLD,
@@ -28,6 +29,7 @@ import {
   SdkConsole,
 } from '../models/control';
 import { BareMetalChassis } from '../models/node';
+import { DockerStandaloneBay } from '../models/osb/DockerStandaloneBay';
 
 /* Module-level constant endpoints (E-01: zero per-render array reallocations / GPU leaks) */
 const P_SDK = getWorldEntityAnchor('sdk-clients');
@@ -35,9 +37,20 @@ const P_OSB = getWorldEntityAnchor('osb-server');
 const P_INGRESS = getWorldEntityAnchor('osb-ingress');
 const P_SANDBOX_PROXY = getWorldEntityAnchor('fsb-sandbox-proxy');
 const P_K8S = getWorldEntityAnchor('k8s-apiserver');
+const P_OPERATOR = getWorldEntityAnchor('osb-k8s-operator');
 const P_FASTPATH = getWorldEntityAnchor('fsb-fastpath');
 const P_RECONCILERS = getWorldEntityAnchor('fsb-reconcilers');
 const P_REGISTRY = getWorldEntityAnchor('artifact-registry');
+const P_DOCKER_BAY: [number, number, number] = [-18.1, 3.15, -2.2];
+const P_OSB_TO_DOCKER_WP: Array<[number, number, number]> = [
+  [-11.8, 6.2, -9.2],
+  [-16.4, 5.4, -5.2],
+];
+const P_CONTAINER_POD_TOP: [number, number, number] = [
+  NODE_A_ORIGIN[0] + L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos[0],
+  L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos[1] + 1.35,
+  NODE_A_ORIGIN[2] + L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos[2],
+];
 
 const P_FASTLET1_TOP: [number, number, number] = [
   FASTLET_1_WORLD[0],
@@ -86,12 +99,17 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         ? 'cutaway'
         : 'solid';
 
+  const k8sOrDockerActive =
+    activeEntities.has('osb-k8s-operator') ||
+    activeEntities.has('osb-docker-runtime') ||
+    activeFlows.has('osb-to-k8s') ||
+    activeFlows.has('osb-to-docker');
   const osbActiveBranch: 'k8s' | 'fastpath' | 'both' | 'none' =
-    activeFlows.has('osb-to-fastpath') && activeEntities.has('osb-k8s-operator')
+    activeFlows.has('osb-to-fastpath') && k8sOrDockerActive
       ? 'both'
       : activeFlows.has('osb-to-fastpath')
         ? 'fastpath'
-        : activeEntities.has('osb-k8s-operator')
+        : k8sOrDockerActive
           ? 'k8s'
           : 'none';
 
@@ -184,7 +202,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
             size={L0_CONTROL_BOXES['osb-server'].size}
             category="control"
             title="OpenSandbox Server"
-            subtitle="CompositeSandboxService"
+            subtitle="Docker / 纯 K8s 容器 / FSB 三路分发"
             badgeText="FastAPI"
             labelScope="L0"
             scenarioActive={activeEntities.has('osb-server')}
@@ -256,6 +274,9 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         />
       </group>
 
+      {/* ===================== WEST STANDALONE BAY (OPTIONAL DOCKER MODE: ZERO K8S / ZERO FSB) ===================== */}
+      <DockerStandaloneBay scenarioActive={activeEntities.has('osb-docker-runtime')} />
+
       {/* ===================== NODE A (PRIMARY INTERACTIVE 4U BARE-METAL CHASSIS) ===================== */}
       <group position={NODE_A_ORIGIN}>
         <BareMetalChassis
@@ -321,6 +342,44 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
         active={activeFlows.has('ingress-to-fastlet')}
         dimmed={dimInactiveConduit('ingress-to-fastlet')}
       />
+      {/* Track 1 (West): OpenSandbox Server -> Docker Standalone Host (Zero K8s / Zero FSB) */}
+      <DataConduit
+        from={P_OSB}
+        to={P_DOCKER_BAY}
+        waypoints={P_OSB_TO_DOCKER_WP}
+        category="fastlet"
+        radius={0.052}
+        pulseCount={4}
+        active={activeFlows.has('osb-to-docker')}
+        dimmed={dimInactiveConduit('osb-to-docker')}
+      />
+      {/* Track 2 (Center): Pure Kubernetes Container Route (OSB Server -> K8s API -> Operator -> Container Pod) */}
+      <DataConduit
+        from={P_OSB}
+        to={P_K8S}
+        category="control"
+        arcHeight={1.15}
+        active={activeFlows.has('osb-to-k8s')}
+        dimmed={dimInactiveConduit('osb-to-k8s')}
+      />
+      <DataConduit
+        from={P_OPERATOR}
+        to={P_CONTAINER_POD_TOP}
+        category="vm"
+        arcHeight={3.2}
+        active={activeFlows.has('operator-to-container-pod')}
+        dimmed={dimInactiveConduit('operator-to-container-pod')}
+      />
+      <DataConduit
+        from={P_INGRESS}
+        to={P_CONTAINER_POD_TOP}
+        category="dataplane"
+        arcHeight={3.8}
+        bidirectional
+        active={activeFlows.has('ingress-to-container-pod')}
+        dimmed={dimInactiveConduit('ingress-to-container-pod')}
+      />
+      {/* Track 3 (East): High-Density FSB FastPath MicroVM Route */}
       <DataConduit
         from={P_OSB}
         to={P_FASTPATH}

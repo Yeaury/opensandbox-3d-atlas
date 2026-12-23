@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { THEME_TOKENS } from '../theme/tokens';
+import { isWorkbenchLevel } from '../schema/spatial';
 import {
   getEffectiveL3DeckScopes,
   getEffectiveWorldScopes,
@@ -331,7 +332,7 @@ export const SpatialTagProjector: React.FC = () => {
       let inScope = false;
       if (!tag.scopes) {
         inScope = labelScopeMode !== 'focus';
-      } else if (level === 'L3') {
+      } else if (isWorkbenchLevel(level)) {
         inScope = tag.scopes.some(
           (sc) => (sc === 'deck1' || sc === 'deck2' || sc === 'deck3' || sc === 'deck4') && effectiveL3[sc as L3DeckScope],
         );
@@ -345,7 +346,7 @@ export const SpatialTagProjector: React.FC = () => {
       // so users immediately see Fastlet modules are inspectable on hover/click without crowding L1 cards
       const isPreviewPin =
         !inScope &&
-        level !== 'L3' &&
+        !isWorkbenchLevel(level) &&
         labelScopeMode === 'auto' &&
         cameraLodZone === 'L1' &&
         Boolean(tag.scopes?.includes('L2') && !tag.scopes.includes('L1')) &&

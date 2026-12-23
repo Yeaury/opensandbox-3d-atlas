@@ -351,6 +351,168 @@ export const SCENARIOS: ScenarioDefinition[] = [
       },
     ],
   },
+  {
+    id: 'osb-pool-wake-container',
+    title: 'OSB 纯容器三路分发、Pool 预热与快照闭环',
+    subtitle: 'Docker / K8s Pool PackedSchedule → task-executor nsenter → Ingress RenewIntent → image-committer',
+    badge: 'OSB · K8S',
+    summary:
+      '系统呈现 OpenSandbox 脱离 Fast-Sandbox 也能独立运转的完整容器架构：从 Server 三路运行时分发（Docker 单机 / 纯 K8s 容器 / FSB）出发，深入 L2-OSB 剖析 K8s Pool 预热池、Pod 内 task-executor (nsenter) 与 execd 协同、Ingress 路由与续期机制，直至节点亲和 image-committer / qemu-v1 快照推送 OCI 仓库。',
+    steps: [
+      {
+        id: 'op-1',
+        title: '1. OpenSandbox 三路运行时分发（Docker / 纯 K8s 容器 / FSB）',
+        layer: 'L0',
+        durationSec: 4.5,
+        description:
+          'osb-server 通过 factory.create_sandbox_service 按 runtime.type 分流：单机 "docker" 直连 DockerSandboxService（零 K8s/零 FSB），"kubernetes" 经 CompositeSandboxService 在纯 K8s 容器与 FSB 微虚机间透明分流。',
+        detail:
+          'Docker 单机模式经 put_archive 注入 execd 并通过 [40000..60000] 端口池直连；K8s 容器路径走 BatchSandboxProvider / AgentSandboxProvider 并借助 SecureRuntimeResolver 映射 runsc / kata-runtime / gvisor / kata-qemu。',
+        activeEntities: ['sdk-clients', 'osb-server', 'osb-docker-runtime', 'k8s-apiserver'],
+        activeFlows: ['sdk-to-osb', 'osb-to-docker', 'osb-to-k8s'],
+        focusEntity: 'osb-server',
+        cameraPreset: { position: [-10, 22, 26], target: [-6, 3.5, -9] },
+      },
+      {
+        id: 'op-2',
+        title: '2. K8s Pool 预热缓冲与 PackedSchedule 秒级分配',
+        layer: 'L2-OSB',
+        durationSec: 5.0,
+        description:
+          'PoolReconciler 按 bufferMin..bufferMax 维持暖机容器缓冲；收到创建请求时，inMemoryAllocationStore + PackedSchedule 分配器（及 poolRef:"*" resBalanceScorer）跳过 Pod 冷调度直接认领暖机 Pod。',
+        detail:
+          '启动期从全量 alloc-status/alloc-released 注解重建内存态防脑裂，注解写失败自动乐观回滚；归还时按 Delete / Restart (kill 1) / Noop 策略回收并支持 pool.opensandbox.io/evict 受控驱逐。',
+        activeEntities: ['osb-k8s-operator', 'osb-k8s-pool', 'container-sandbox-pod'],
+        activeFlows: ['osb-pool-to-pod'],
+        focusEntity: 'osb-k8s-pool',
+        cameraPreset: { position: [-6.5, 9.0, 17.5], target: [-4.0, 0.5, 0] },
+      },
+      {
+        id: 'op-3',
+        title: '3. Container Pod 内 task-executor (nsenter) 与 execd 启动',
+        layer: 'L2-OSB',
+        durationSec: 5.0,
+        description:
+          '透视 Container Sandbox Pod：execd-installer 注入二进制后主容器以 execd --init 托管 PID 1，egress-init 预置默认丢弃围栏并拉起 Per-Pod Egress Sidecar，task-executor (:5758) 经 nsenter 切入 "main" 容器执行批任务与 PreStart/PostStop 钩子。',
+        detail:
+          'BatchSandboxReconciler 每 3s 轮询 POST /setTasks，task-executor 以 500ms 本地对账循环驱动任务并落盘 /var/lib/sandbox/tasks（钩子输出实施 8 KiB 首尾截断保护）。',
+        activeEntities: ['container-sandbox-pod', 'osb-task-executor', 'guest-execd', 'osb-sidecar-egress'],
+        activeFlows: ['osb-pool-to-pod', 'osb-task-to-pod', 'osb-pod-to-egress'],
+        focusEntity: 'osb-task-executor',
+        cameraPreset: { position: [1.5, 8.8, 17.0], target: [0.0, 0.6, 0] },
+      },
+      {
+        id: 'op-4',
+        title: '4. Ingress 数据面路由、RenewIntent 续期与 Wake-on-Access 对比',
+        layer: 'L0',
+        durationSec: 5.0,
+        description:
+          'OSB Ingress 经 BatchSandboxProvider (Informer) 直连容器 <podIP>:44772，同时由 renewintent.RedisPublisher（60s 节流）向 opensandbox:renew:intent 推送续期意图；FSB 暂停态沙箱则额外触发 Waker (parkingLot=1024/restoreMax=256) 按需唤醒。',
+        detail:
+          '纯 K8s 容器路径走 OSEP-0011 签名验证与 Informer 直通代理，不经 FastPath；activity.RedisRecorder 按 5s 写合并（EX 1800，Lua 单调最大时间戳）为服务端统一提供访问活跃度视图。',
+        activeEntities: ['sdk-clients', 'osb-ingress', 'container-sandbox-pod', 'k8s-apiserver'],
+        activeFlows: ['sdk-to-ingress', 'ingress-to-container-pod'],
+        focusEntity: 'osb-ingress',
+        cameraPreset: { position: [-14, 18, 24], target: [-6, 3.0, -3] },
+      },
+      {
+        id: 'op-5',
+        title: '5. 节点亲和 image-committer / qemu-v1 快照回推 OCI',
+        layer: 'L2-OSB',
+        durationSec: 5.0,
+        description:
+          'SandboxSnapshotReconciler 在目标节点拉起挂载 /var/run/containerd/containerd.sock 的 image-committer Job，提交 rootfs-v1 后立即可恢复源容器并异步推送不可变 @sha256: 镜像至 OCI Registry。',
+        detail:
+          'opt-in qemu-v1 模式额外由 qemu-checkpoint-helper 通过 QMP SCM_RIGHTS 流式 zstd 导出内存态并配合 nerdctl commit --pause=false；恢复时注入 opensandbox-vmstate-restore initContainer（vmstate-loader -incoming exec:）。',
+        activeEntities: ['container-sandbox-pod', 'osb-k8s-snapshot', 'artifact-registry'],
+        activeFlows: ['osb-pod-to-snap', 'osb-snap-to-registry'],
+        focusEntity: 'osb-k8s-snapshot',
+        cameraPreset: { position: [7.5, 9.0, 17.5], target: [4.2, 0.6, 0] },
+      },
+    ],
+  },
+  {
+    id: 'osb-execd-egress-defense',
+    title: 'OSB 纵深安全防御：execd × Per-Pod Egress 双塔剖面',
+    subtitle: 'Ingress 403 边界 → execd 四舱室 & 加固底座 → DNS/nft + SO_PEERCRED Vault → ScanDetection 自动隔离',
+    badge: 'OSB · SEC',
+    summary:
+      '沿真实请求路径穿透 OpenSandbox 南北向入口与 L3-OSB 双塔显微台：展示 Ingress /internal/init 403 隔离、execd :44772 四舱室执行与可选加固启动器/Cgroup QoS/eBPF 审计、Per-Pod Egress Sidecar 零泄露 Vault 注入，以及 Sidecar 独有的端口扫描自动遏制围栏。',
+    steps: [
+      {
+        id: 'oe-1',
+        title: '1. Ingress :28888 入口验签与 /internal/init 403 边界隔离',
+        layer: 'L0',
+        durationSec: 4.5,
+        description:
+          '南北向流量首先在 Ingress :28888 完成签名路由验签与控制头清洗；checkBlockedExecdInternalPath 在路由解析与唤醒前即对 :44772/internal/init* 强制返回 403 Forbidden。',
+        detail:
+          '严格阻断外部客户端伪造运行时绑定请求（/internal/init 仅允许 Pod/VM 内部控制通道调用），同时剥离伪造的 OpenSandbox-* 控制头并保护合法链路不被 Connection hop-by-hop 绕过。',
+        activeEntities: ['sdk-clients', 'osb-ingress', 'container-sandbox-pod'],
+        activeFlows: ['sdk-to-ingress', 'ingress-to-container-pod'],
+        focusEntity: 'osb-ingress',
+        cameraPreset: { position: [-14, 18, 24], target: [-6, 3.0, -3] },
+      },
+      {
+        id: 'oe-2',
+        title: '2. execd :44772 API 鉴权与多运行时分发（Jupyter / PTY / bwrap / VFS）',
+        layer: 'L3-OSB',
+        durationSec: 5.0,
+        description:
+          '进入 L3-OSB 左塔：Deck 4 Gin :44772 通过 runtimeInitGate 与 3 级 Token 鉴权后，在 Deck 3 分发 Jupyter WS v5.3、Command PGID、Bash Session、1 MiB replayBuffer PTY 与 bwrap 会话，并经 Deck 2 vfs.FS / --filesystem-worker / inotify_init1（16 流 / 16384 目录）读写与监听文件。',
+        detail:
+          '同塔集成 /proxy/:port/* 单端口反代、cabundle.Manager 证书热同步、1s resources.StartSampler 采样与 5s telemetry.StartOOMWatch 侦测。',
+        activeEntities: ['guest-execd'],
+        activeFlows: ['osb-execd-api-to-rt', 'osb-execd-rt-to-vfs'],
+        focusEntity: 'guest-execd',
+        cameraPreset: { position: [-7.5, 8.2, 20.5], target: [-4.2, 1.8, 0] },
+      },
+      {
+        id: 'oe-3',
+        title: '3. 可选加固层：opensandbox-launcher、Cgroup v2 QoS 与 execd-ebpf',
+        layer: 'L3-OSB',
+        durationSec: 5.0,
+        description:
+          '下潜至左塔 Deck 1：容器模式以 execd --init (waitid WNOWAIT) 托管 PID 1；显式启用 opt-in 加固后由 opensandbox-launcher（OSBX v2 memfd）执行 10 步 pre-exec 隔离，叠加 Cgroup v2 双子组 QoS 与 CO-RE execd-ebpf 审计。',
+        detail:
+          '10 步序列涵盖 nice=19、oom_score_adj=500、剥离 9 个敏感 env、清能力、NO_NEW_PRIVS、setuid/setgid、Landlock 白名单与 29-syscall Seccomp BPF；QoS 将 execd 置入 opensandbox-system(1000)、业务置入 opensandbox-workload(100)（CLONE_INTO_CGROUP / --cgroup-wait），execd-ebpf 经 1 MiB ringbuf 记录 on_exec/on_connect/on_commit_creds。',
+        activeEntities: ['guest-execd', 'osb-execd-isolation'],
+        activeFlows: ['osb-execd-rt-to-iso', 'osb-execd-vfs-to-iso'],
+        focusEntity: 'osb-execd-isolation',
+        cameraPreset: { position: [-7.0, 5.2, 19.5], target: [-4.2, -1.2, 0] },
+      },
+      {
+        id: 'oe-4',
+        title: '4. Per-Pod Egress DNS/nft 与 Vault 零泄露注入',
+        layer: 'L3-OSB',
+        durationSec: 5.5,
+        description:
+          '跨塔进入右塔 Per-Pod Egress Sidecar：出站 DNS 经 127.0.0.1:15353（SO_MARK 0x1、ClampTTL 60..360s）写入 table inet opensandbox dyn_allow_v4/v6；命中凭据规则的 80/443 重定向至非特权 mitmdump :18081，经内核 SO_PEERCRED 鉴权的 active.sock 动态取数注入，同时把根 CA 导出回左塔 cabundle.Manager 授信。',
+        detail:
+          '真实 API 密钥永不进入业务进程内存与环境变量，支持 PASSTHROUGH_HOSTS 直通放行，兼顾零泄露安全边界与低侵入协议兼容。',
+        activeEntities: ['guest-execd', 'osb-sidecar-egress'],
+        activeFlows: ['osb-execd-to-egress-dns', 'osb-egress-dns-to-mitm', 'osb-egress-ca-to-execd'],
+        egressVerdict: 'vault-inject',
+        focusEntity: 'osb-sidecar-egress',
+        cameraPreset: { position: [0.5, 8.2, 24.5], target: [0.5, 1.2, 0] },
+      },
+      {
+        id: 'oe-5',
+        title: '5. 端口扫描触发 containment.Fence 自动隔离（Sidecar 独有能力）',
+        layer: 'L3-OSB',
+        durationSec: 5.5,
+        description:
+          '聚焦右塔 Deck 2 & Deck 4：当沙箱内异常进程发起横向探测时，scandetection（10s 滑动窗口、4 重触发器、NFLOG 组 3085）立即触发 containment.Fence（prio -150）与 quarantine.Fence（prio -450）切断外联，并经 :18080 策略控制面与 10 类丢包遥测（15s 轮询）上报。',
+        detail:
+          '架构对照：OSEP-0030 forward 上游代理模式（:18082，SO_MARK 0x4，HTTP CONNECT）与 scandetection 自动隔离均为 Per-Pod Egress Sidecar 独有能力；Fast-Sandbox 共享形态（shared-egress）在 forward_mode.go 与 scan_detection.go 中显式拒绝启用这两项特性。',
+        activeEntities: ['osb-sidecar-egress', 'shared-egress'],
+        activeFlows: ['osb-egress-dns-to-scan', 'osb-egress-scan-to-ctrl'],
+        egressVerdict: 'deny',
+        focusEntity: 'osb-sidecar-egress',
+        cameraPreset: { position: [7.5, 7.2, 20.5], target: [4.2, 0.8, 0] },
+      },
+    ],
+  },
 ];
 
 export function getScenarioById(id: ScenarioId | null): ScenarioDefinition | null {

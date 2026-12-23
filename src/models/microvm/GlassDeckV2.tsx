@@ -8,6 +8,8 @@ import { accentEmissiveProps, anodizedMetalProps, frostedGlassProps } from '../.
 
 export interface GlassDeckV2Props {
   y: number;
+  offsetX?: number;
+  wingSide?: 'left' | 'right';
   size: [number, number, number];
   deckCode: string;
   deckTitle: string;
@@ -26,6 +28,8 @@ export interface GlassDeckV2Props {
  */
 export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
   y,
+  offsetX = 0,
+  wingSide = 'left',
   size,
   deckCode,
   deckTitle,
@@ -51,7 +55,7 @@ export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
   const networkCat = tokens.categories.network;
 
   return (
-    <group position={[0, y, 0]}>
+    <group position={[offsetX, y, 0]}>
       {/* Main chamfered frosted glass slab */}
       <RoundedBox
         args={[w, h, d]}
@@ -147,11 +151,11 @@ export const GlassDeckV2: React.FC<GlassDeckV2Props> = ({
         </group>
       )}
 
-      {/* Far-left outer-wing spatial ruler badge with crisp CAD horizontal leader to slab edge */}
+      {/* Outer-wing spatial ruler badge with crisp CAD horizontal leader to slab edge */}
       {showLabels && (
         <SpatialTag
-          position={[-w / 2 - 1.45, h / 2 + 0.06, 0]}
-          anchorPosition={[-w / 2, 0, 0]}
+          position={[wingSide === 'left' ? -w / 2 - 1.45 : w / 2 + 1.45, h / 2 + 0.06, 0]}
+          anchorPosition={[wingSide === 'left' ? -w / 2 : w / 2, 0, 0]}
           accentColor={cat.primary}
           scope={deckScope}
           zIndex={8}

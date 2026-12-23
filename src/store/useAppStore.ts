@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ScenarioId, ThemeMode, ZoomLevel } from '../schema/types';
-import { CAMERA_PRESETS } from '../schema/spatial';
+import { CAMERA_PRESETS, isWorkbenchLevel } from '../schema/spatial';
 import { getEntityById } from '../data/registry';
 import { getScenarioById } from '../data/scenarios';
 
@@ -159,7 +159,9 @@ export const useAppStore = create<AppState>((set) => ({
       // When entering L0/L1/L2 from L3 workbench, seed LOD zone to target bookmark immediately;
       // inside unified L0-L2 world, CameraRig smoothly transitions cameraLodZone by real distance.
       cameraLodZone:
-        s.level === 'L3' && level !== 'L3' ? level : s.cameraLodZone,
+        isWorkbenchLevel(s.level) && !isWorkbenchLevel(level)
+          ? (level as WorldLabelScope)
+          : s.cameraLodZone,
       cameraGoal:
         s.level === level
           ? {
@@ -193,7 +195,7 @@ export const useAppStore = create<AppState>((set) => ({
       const entity = getEntityById(id);
       const targetLevel: ZoomLevel =
         id === 'fcvm-rack' ? 'L2' : (entity?.layer ?? s.level);
-      const currentZone: ZoomLevel = s.level === 'L3' ? 'L3' : s.cameraLodZone;
+      const currentZone: ZoomLevel = isWorkbenchLevel(s.level) ? s.level : s.cameraLodZone;
 
       // Already viewing the target layer -> keep calm framing without zooming in
       if (currentZone === targetLevel && s.level === targetLevel) {
@@ -209,7 +211,9 @@ export const useAppStore = create<AppState>((set) => ({
         selectedEntityId: id,
         level: targetLevel,
         cameraLodZone:
-          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+          isWorkbenchLevel(s.level) && !isWorkbenchLevel(targetLevel)
+            ? (targetLevel as WorldLabelScope)
+            : s.cameraLodZone,
         cameraGoal: {
           position: preset.position,
           target: preset.target,
@@ -251,7 +255,7 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   setAllLabelScopes: (enabled) =>
     set((s) => {
-      if (s.level === 'L3') {
+      if (isWorkbenchLevel(s.level)) {
         return {
           labelScopeMode: 'custom',
           l3DeckScopes: { deck4: enabled, deck3: enabled, deck2: enabled, deck1: enabled },
@@ -315,7 +319,9 @@ export const useAppStore = create<AppState>((set) => ({
         leftPanel: 'none',
         level: targetLevel,
         cameraLodZone:
-          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+          isWorkbenchLevel(s.level) && !isWorkbenchLevel(targetLevel)
+            ? (targetLevel as WorldLabelScope)
+            : s.cameraLodZone,
         selectedEntityId: step.focusEntity ?? null,
         cameraGoal: {
           position: cam.position,
@@ -343,7 +349,9 @@ export const useAppStore = create<AppState>((set) => ({
         scenarioStepIndex,
         level: targetLevel,
         cameraLodZone:
-          s.level === 'L3' && targetLevel !== 'L3' ? targetLevel : s.cameraLodZone,
+          isWorkbenchLevel(s.level) && !isWorkbenchLevel(targetLevel)
+            ? (targetLevel as WorldLabelScope)
+            : s.cameraLodZone,
         selectedEntityId: step.focusEntity ?? s.selectedEntityId,
         cameraGoal: {
           position: cam.position,

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { CAMERA_PRESETS, FASTLET_1_WORLD, NODE_A_ORIGIN } from '../schema/spatial';
+import { CAMERA_PRESETS, FASTLET_1_WORLD, NODE_A_ORIGIN, isWorkbenchLevel } from '../schema/spatial';
 import { useAppStore, type WorldLabelScope } from '../store/useAppStore';
 
 /* Static 3D spatial reference centers for continuous distance-based LOD (zero per-frame allocations) */
@@ -48,8 +48,9 @@ export const CameraRig: React.FC = () => {
     targetLook: new THREE.Vector3(...CAMERA_PRESETS.L0.target),
   });
 
-  // Track previous stage kind so L0-L2 <-> L3 portal switches cut cleanly instead of flying across unrelated coordinates
-  const prevIsL3Ref = useRef<boolean>(level === 'L3');
+  // Track active stage key so switching between unified world and any independent workbench cuts cleanly
+  const stageKeyFor = (lv: typeof level): string => (isWorkbenchLevel(lv) ? lv : 'world');
+  const prevStageRef = useRef<string>(stageKeyFor(level));
 
   // Active keyboard keys for WASD/QE free flight
   const keysRef = useRef<Set<string>>(new Set());
@@ -102,7 +103,7 @@ export const CameraRig: React.FC = () => {
 
     // Pre-commit target LOD zone ONCE before flight starts so zero mid-flight React/chassis re-renders occur!
     const st = useAppStore.getState();
-    if (st.level !== 'L3') {
+    if (!isWorkbenchLevel(st.level)) {
       st.setCameraLodZone(computeLodZoneForPose(anim.targetPos, anim.targetLook));
     }
 
@@ -146,11 +147,11 @@ export const CameraRig: React.FC = () => {
   // Fly to level default camera whenever user manually switches L0/L1/L2/L3
   // (skipped when an explicit positive cameraGoal was dispatched atomically in the same store transition)
   useEffect(() => {
-    const isL3 = level === 'L3';
-    const crossedPortal = prevIsL3Ref.current !== isL3;
+    const nextStage = stageKeyFor(level);
+    const crossedPortal = prevStageRef.current !== nextStage;
     const goal = useAppStore.getState().cameraGoal;
     if (goal && goal.nonce > 0) return;
-    prevIsL3Ref.current = isL3;
+    prevStageRef.current = nextStage;
     const preset = CAMERA_PRESETS[level];
     beginFlight(preset.position, preset.target, crossedPortal);
   }, [level]);
@@ -159,9 +160,9 @@ export const CameraRig: React.FC = () => {
   useEffect(() => {
     if (!cameraGoal) return;
     const st = useAppStore.getState();
-    const isL3 = st.level === 'L3';
-    const crossedPortal = prevIsL3Ref.current !== isL3;
-    prevIsL3Ref.current = isL3;
+    const nextStage = stageKeyFor(st.level);
+    const crossedPortal = prevStageRef.current !== nextStage;
+    prevStageRef.current = nextStage;
 
     if (cameraGoal.nonce < 0) {
       const preset = CAMERA_PRESETS[st.level];
@@ -442,7 +443,7 @@ export const CameraRig: React.FC = () => {
 
     // 2. Continuous real-time 3D distance + gaze-target LOD tracker during manual exploration (paused during scripted flight!)
     const st = useAppStore.getState();
-    if (st.level !== 'L3' && !animRef.current.active) {
+    if (!isWorkbenchLevel(st.level) && !animRef.current.active) {
       let gazeTarget: THREE.Vector3;
       if (ctrl && st.navMode === 'orbit') {
         gazeTarget = ctrl.target;

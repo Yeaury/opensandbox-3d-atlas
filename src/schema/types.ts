@@ -1,4 +1,4 @@
-export type ZoomLevel = 'L0' | 'L1' | 'L2' | 'L3';
+export type ZoomLevel = 'L0' | 'L1' | 'L2' | 'L3' | 'L2-OSB' | 'L3-OSB';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -61,7 +61,9 @@ export type ScenarioId =
   | 'overlaybd-dart-pull'
   | 'l1-soft-reclaim'
   | 'pause-resume-rootfs'
-  | 'egress-credential-vault';
+  | 'egress-credential-vault'
+  | 'osb-pool-wake-container'
+  | 'osb-execd-egress-defense';
 
 export interface ScenarioStep {
   id: string;

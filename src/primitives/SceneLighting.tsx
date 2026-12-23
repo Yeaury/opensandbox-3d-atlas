@@ -1,7 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Environment, Grid, Lightformer } from '@react-three/drei';
-import { L3_ENTITY_ANCHORS, getWorldEntityAnchor, hasAnchorInLevel } from '../schema/spatial';
+import {
+  getWorkbenchEntityAnchor,
+  getWorldEntityAnchor,
+  hasAnchorInLevel,
+  isWorkbenchLevel,
+} from '../schema/spatial';
 import { getEntityById } from '../data/registry';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
@@ -26,10 +31,9 @@ export const SceneLighting: React.FC = () => {
     }
     const entity = getEntityById(selectedEntityId);
     const accent = entity ? tokens.categories[entity.category].primary : tokens.categories.control.primary;
-    const anchor =
-      level === 'L3'
-        ? (L3_ENTITY_ANCHORS[selectedEntityId] ?? [0, 1, 0])
-        : getWorldEntityAnchor(selectedEntityId);
+    const anchor = isWorkbenchLevel(level)
+      ? (getWorkbenchEntityAnchor(selectedEntityId, level) ?? [0, 1, 0])
+      : getWorldEntityAnchor(selectedEntityId);
 
     light.position.set(anchor[0], anchor[1] + 1.55, anchor[2] + 0.9);
     light.color.set(accent);
@@ -125,7 +129,7 @@ export const SceneLighting: React.FC = () => {
 
       {/* Precision architectural blueprint grid */}
       <Grid
-        position={[0, level === 'L3' ? -4.55 : -0.05, 0]}
+        position={[0, level === 'L3' || level === 'L3-OSB' ? -4.55 : level === 'L2-OSB' ? -1.78 : -0.05, 0]}
         args={[90, 90]}
         cellSize={1.5}
         cellThickness={0.55}
