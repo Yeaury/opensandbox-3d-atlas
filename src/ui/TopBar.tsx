@@ -202,11 +202,11 @@ export const TopBar: React.FC = () => {
           }}
         >
           <img
-            src="./favicon.svg"
-            alt="OpenSandbox 3D"
-            width={16}
-            height={16}
-            style={{ display: 'block', flexShrink: 0 }}
+            src="./favicon.svg?v=2"
+            alt="3D Architecture Atlas"
+            width={18}
+            height={18}
+            style={{ display: 'block', flexShrink: 0, borderRadius: 4 }}
           />
           <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.01em' }}>
             OSB × FSB
