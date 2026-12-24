@@ -6,15 +6,15 @@ import { ALL_ENTITIES } from '../data/registry';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 
-const LAYER_ORDER: ZoomLevel[] = ['L0', 'L1', 'L1-OSB', 'L2-OSB', 'L3-OSB', 'L2', 'L3'];
+const LAYER_ORDER: ZoomLevel[] = ['L0', 'L1-OSB', 'L1', 'L2-OSB', 'L2', 'L3-OSB', 'L3'];
 const LAYER_NAMES: Record<ZoomLevel, string> = {
-  L0: 'L0 · 集群控制面与三路后端',
-  L1: 'L1 · 宿主机内核与守护进程',
-  'L1-OSB': 'OSB · 平台控制面与状态总线',
-  'L2-OSB': 'OSB · 纯 K8s 容器与 Pool 预热池',
-  'L3-OSB': 'OSB · execd × egress 双塔显微',
-  L2: 'L2 · FSB Fastlet Pod 内部舱室',
-  L3: 'L3 · FSB MicroVM & OverlayBD 显微',
+  L0: 'L0 · 大园区总览与控制广场',
+  'L1-OSB': 'OSB · 生态入口、租户与状态总线',
+  L1: 'L1 · 宿主机内核与 5 DaemonSets',
+  'L2-OSB': 'OSB · 纯 K8s 容器舱与 Pool/快照',
+  L2: 'FSB · Fastlet Pod 高密度微虚机舱',
+  'L3-OSB': 'OSB · execd × egress 双塔显微台',
+  L3: 'FSB · MicroVM & OverlayBD 显微台',
 };
 
 /**

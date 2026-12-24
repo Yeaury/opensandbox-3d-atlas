@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { getConnectionsForEntity, getEntityById } from '../data/registry';
-import { getEntityFocusCamera, hasAnchorInLevel } from '../schema/spatial';
+import { getEntityFocusCamera, hasAnchorInLevel, isWorkbenchLevel } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
 import { useAppStore } from '../store/useAppStore';
 
@@ -21,6 +21,7 @@ export const InspectorDrawer: React.FC = () => {
   const selectedId = useAppStore((s) => s.selectedEntityId);
   const zenMode = useAppStore((s) => s.zenMode);
   const level = useAppStore((s) => s.level);
+  const cameraLodZone = useAppStore((s) => s.cameraLodZone);
   const theme = useAppStore((s) => s.theme);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
   const selectEntity = useAppStore((s) => s.selectEntity);
@@ -29,6 +30,8 @@ export const InspectorDrawer: React.FC = () => {
 
   const entity = getEntityById(selectedId);
   if (!entity || zenMode) return null;
+
+  const activeZone = isWorkbenchLevel(level) ? level : cameraLodZone;
 
   const tokens = THEME_TOKENS[theme];
   const cat = tokens.categories[entity.category];
@@ -136,11 +139,10 @@ export const InspectorDrawer: React.FC = () => {
             <Layers size={13} />
             <span>切到 {entity.layer} 视图</span>
           </button>
-          {level !== 'L1-OSB' &&
+          {activeZone !== 'L1-OSB' &&
             (entity.id === 'osb-server' ||
               entity.id === 'sdk-clients' ||
               entity.id === 'osb-ingress' ||
-              entity.id === 'osb-nodeagent' ||
               entity.id === 'osb-state-bus' ||
               entity.id === 'osb-client-pool' ||
               entity.id === 'osb-tenant-vault-cp' ||
@@ -151,21 +153,23 @@ export const InspectorDrawer: React.FC = () => {
                 style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
                 onClick={() => setLevel('L1-OSB')}
               >
-                <span>打开 OSB 平台总控台</span>
+                <span>飞向 OSB 平台广场</span>
                 <ArrowRight size={12} />
               </button>
             )}
-          {level !== 'L2-OSB' &&
+          {activeZone !== 'L2-OSB' &&
             (entity.id === 'osb-k8s-operator' ||
               entity.id === 'container-sandbox-pod' ||
-              entity.id === 'osb-k8s-pool') && (
+              entity.id === 'osb-k8s-pool' ||
+              entity.id === 'osb-task-executor' ||
+              entity.id === 'osb-k8s-snapshot') && (
               <button
                 type="button"
                 className="hud-pill"
                 style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
                 onClick={() => setLevel('L2-OSB')}
               >
-                <span>打开 OSB 容器池剖面</span>
+                <span>飞入 OSB 容器舱</span>
                 <ArrowRight size={12} />
               </button>
             )}
@@ -181,29 +185,29 @@ export const InspectorDrawer: React.FC = () => {
                 style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
                 onClick={() => setLevel('L3-OSB')}
               >
-                <span>打开 OSB 引擎双塔显微</span>
+                <span>进入 OSB 引擎显微台</span>
                 <ArrowRight size={12} />
               </button>
             )}
-          {entity.layer === 'L1' && entity.id !== 'container-sandbox-pod' && (
+          {entity.layer === 'L1' && entity.id !== 'container-sandbox-pod' && activeZone !== 'L2' && (
             <button
               type="button"
               className="hud-pill"
               style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
               onClick={() => setLevel('L2')}
             >
-              <span>穿透 L2 Fastlet</span>
+              <span>飞入 Fastlet 舱</span>
               <ArrowRight size={12} />
             </button>
           )}
-          {entity.layer === 'L2' && (
+          {entity.layer === 'L2' && level !== 'L3' && (
             <button
               type="button"
               className="hud-pill"
               style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
               onClick={() => setLevel('L3')}
             >
-              <span>穿透 L3 MicroVM</span>
+              <span>进入 FCVM 显微台</span>
               <ArrowRight size={12} />
             </button>
           )}

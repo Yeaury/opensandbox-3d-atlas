@@ -9,9 +9,8 @@ import { SpatialTagLayer, SpatialTagProjector } from './primitives/SpatialTag';
 import { L0ClusterScene } from './scenes/L0ClusterScene';
 import { L1NodeScene } from './scenes/L1NodeScene';
 import { L2FastletScene } from './scenes/L2FastletScene';
+import { L2OsbContainerPodScene } from './scenes/L2OsbContainerPodScene';
 import { L3MicroVMScene } from './scenes/L3MicroVMScene';
-import { L1OsbPlatformScene } from './scenes/L1OsbPlatformScene';
-import { L2OsbContainerScene } from './scenes/L2OsbContainerScene';
 import { L3OsbEngineScene } from './scenes/L3OsbEngineScene';
 import { TopBar, ViewportControls } from './ui/TopBar';
 import { LeftDock } from './ui/LeftDock';
@@ -22,8 +21,6 @@ import { InspectorDrawer } from './ui/InspectorDrawer';
 const WorldStage: React.FC = () => {
   const level = useAppStore((s) => s.level);
   const inWorld = !isWorkbenchLevel(level);
-  const isL1Osb = level === 'L1-OSB';
-  const isL2Osb = level === 'L2-OSB';
   const isL3Osb = level === 'L3-OSB';
   const isL3 = level === 'L3';
 
@@ -32,19 +29,14 @@ const WorldStage: React.FC = () => {
       <SceneLighting />
       <CameraRig />
       <SpatialTagProjector />
-      {/* Keep all 5 stages GPU-resident & park hidden stages far off-axis for zero ghost raycasts & <16ms switching */}
+      {/* 3 GPU-resident stages: 1 Unified Campus World + 2 Symmetrical 4-Deck Microscopes (0 detached OSB slabs!) */}
       <group visible={inWorld} position={[0, inWorld ? 0 : -5000, 0]}>
         <L0ClusterScene>
           <L1NodeScene>
             <L2FastletScene />
+            <L2OsbContainerPodScene />
           </L1NodeScene>
         </L0ClusterScene>
-      </group>
-      <group visible={isL1Osb} position={[0, isL1Osb ? 0 : -5000, 0]}>
-        <L1OsbPlatformScene />
-      </group>
-      <group visible={isL2Osb} position={[0, isL2Osb ? 0 : -5000, 0]}>
-        <L2OsbContainerScene />
       </group>
       <group visible={isL3Osb} position={[0, isL3Osb ? 0 : -5000, 0]}>
         <L3OsbEngineScene />
@@ -64,8 +56,8 @@ export const App: React.FC = () => {
     applyThemeCssVars(theme);
   }, [theme]);
 
-  // Ergonomic keyboard shortcuts (1-7 strictly aligned with TopBar visual order):
-  // 1: L0 | 2: L1 | 3: L1-OSB | 4: L2-OSB | 5: L3-OSB | 6: L2 Fastlet | 7: L3 FCVM
+  // Ergonomic keyboard shortcuts (1-7 strictly aligned with TopBar 3-island visual order):
+  // 1: L0 Campus | 2: L1 Node A | 3: L1-OSB Plazas | 4: L2-OSB Container Bay | 5: L3-OSB Microscope | 6: L2 Fastlet | 7: L3 FCVM Microscope
   // F: focus pivot on selected entity | H: Zen mode | T: Dark/Light | L: labels | R: reset | Esc: close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -115,7 +107,7 @@ export const App: React.FC = () => {
           position: CAMERA_PRESETS.L0.position,
           fov: 28,
           near: 0.1,
-          far: 420,
+          far: 520,
         }}
         onPointerMissed={() => {
           const store = useAppStore.getState();

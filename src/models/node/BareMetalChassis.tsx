@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { SpatialTag } from '../../primitives/SpatialTag';
 import type { EntityCategory } from '../../schema/types';
-import { NODE_B_DART_ANTENNA_LOCAL } from '../../schema/spatial';
+import { isWorkbenchLevel, NODE_B_DART_ANTENNA_LOCAL } from '../../schema/spatial';
 import { THEME_TOKENS, type ThemeTokens } from '../../theme/tokens';
 import {
   accentEmissiveProps,
@@ -17,7 +17,7 @@ import { useAppStore, type TagScope } from '../../store/useAppStore';
 export interface BareMetalChassisProps {
   id: string;
   position: [number, number, number];
-  size: [number, number, number]; // [13.6, 6.8, 10.6]
+  size: [number, number, number]; // e.g. Node A [17.6, 6.8, 11.4], Node B [14.8, 6.8, 11.4]
   category?: EntityCategory;
   title: string;
   subtitle?: string;
@@ -32,10 +32,10 @@ export interface BareMetalChassisProps {
 }
 
 const MEZZANINE_PILLARS: Array<[number, number, number]> = [
-  [-6.05, 0.96, 1.9],
-  [6.05, 0.96, 1.9],
-  [-6.05, 0.96, 4.3],
-  [6.05, 0.96, 4.3],
+  [-6.55, 0.96, 2.35],
+  [6.55, 0.96, 2.35],
+  [-6.55, 0.96, 4.75],
+  [6.55, 0.96, 4.75],
 ];
 
 const HEX_CELL_OFFSETS: Array<[number, number]> = [
@@ -45,7 +45,20 @@ const HEX_CELL_OFFSETS: Array<[number, number]> = [
   [0.44, 0.4],
 ];
 
-const TWIN_DAEMON_XS = [-4.95, -2.45, 2.55, 4.95];
+const TWIN_DAEMON_XS = [-5.4, -2.7, 2.7, 5.4];
+
+/* Grounded stanchions under Node B upper twin pods (placed strictly in open floor channels clear of CPU/XFS/ublk/net slabs) */
+const TWIN_LEFT_POD_STANCHIONS: Array<[number, number, number]> = [
+  [-5.5, 0.87, 0.95],
+  [1.3, 0.87, 0.95],
+  [-2.6, 0.87, -4.05],
+];
+const TWIN_RIGHT_POD_STANCHIONS: Array<[number, number, number]> = [
+  [2.6, 0.795, 1.35],
+  [6.2, 0.795, 1.35],
+  [2.6, 0.795, -4.1],
+  [6.8, 0.795, -4.1],
+];
 
 const DART_BASE_Y = 1.975;
 const TWIN_DART_TIP_OFFSET_Y = NODE_B_DART_ANTENNA_LOCAL[1] - DART_BASE_Y; // 3.12 - 1.975 = 1.145
@@ -77,16 +90,16 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
   const isDarkRef = useRef(tokens.mode === 'dark');
   isDarkRef.current = tokens.mode === 'dark';
 
-  // Precompute twin Fastlet blade transforms (primary rack at [-1.6, 3.5, -1.4] + standby rack at [4.2, 2.75, -2.7])
+  // Precompute twin Fastlet blade transforms (primary rack at [-2.1, 3.5, -1.55] + standby rack at [4.4, 2.75, -2.85])
   const bladeLayout = useMemo(() => {
     const bodies: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [];
     const indigoLeds: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [];
     const emeraldLeds: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [];
 
-    // Primary twin Fastlet Pod blade bay (right half of [-1.6, 3.5, -1.4], 2 tiers x 4 cols x 2 rows = 16 blades)
-    const rackCx = -0.15;
+    // Primary twin Fastlet Pod blade bay (right half of [-2.1, 3.5, -1.55], 2 tiers x 4 cols x 2 rows = 16 blades)
+    const rackCx = -0.65;
     const rackCy = 3.55;
-    const rackCz = -1.4;
+    const rackCz = -1.55;
     for (let tier = 0; tier < 2; tier++) {
       for (let col = 0; col < 4; col++) {
         for (let row = 0; row < 2; row++) {
@@ -104,10 +117,10 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
       }
     }
 
-    // Standby twin Fastlet Pod #2 at [4.2, 2.75, -2.7] (2 tiers x 5 blades)
-    const sCx = 4.2;
+    // Standby twin Fastlet Pod #2 at [4.4, 2.75, -2.85] (2 tiers x 5 blades)
+    const sCx = 4.4;
     const sCy = 2.75;
-    const sCz = -2.7;
+    const sCz = -2.85;
     for (let tier = 0; tier < 2; tier++) {
       for (let col = 0; col < 5; col++) {
         const bx = sCx - 1.36 + col * 0.68;
@@ -125,7 +138,7 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
     return { bodies, indigoLeds, emeraldLeds };
   }, []);
 
-  // Precompute twin ISO shipping container 3D corrugation ribs (around [4.2, 2.75, 0.35], size [4.0, 2.6, 2.5])
+  // Precompute twin ISO shipping container 3D corrugation ribs (around [4.4, 2.75, 0.25], size [4.0, 2.6, 2.5])
   const ribTransforms = useMemo(() => {
     const ribs: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [];
     const cw = 4.0;
@@ -191,6 +204,7 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
   }, [bladeLayout, ribTransforms]);
 
   useFrame(({ clock }) => {
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const isAct = highlightedRef.current;
     const isDark = isDarkRef.current;
@@ -218,8 +232,8 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
   return (
     <group raycast={() => null}>
       {/* ===================== 1. BOTTOM SUBSTRATE SLED (CPU / XFS / ublk / Net) ===================== */}
-      {/* Twin CPU /dev/kvm processor silhouette at [-4.6, 0.5, -2.2] */}
-      <group position={[-4.6, 0.5, -2.2]}>
+      {/* Twin CPU /dev/kvm processor silhouette at [-4.8, 0.5, -2.4] */}
+      <group position={[-4.8, 0.5, -2.4]}>
         <RoundedBox args={[3.5, 0.2, 4.4]} radius={0.04} smoothness={2} position={[0, -0.28, 0]}>
           <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'pcb', map: pcbTex })} />
         </RoundedBox>
@@ -232,8 +246,8 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         </mesh>
       </group>
 
-      {/* Twin XFS multi-platter disk array silhouette at [0.0, 0.5, -2.2] */}
-      <group position={[0.0, 0.5, -2.2]}>
+      {/* Twin XFS multi-platter disk array silhouette at [0.0, 0.5, -2.4] */}
+      <group position={[0.0, 0.5, -2.4]}>
         <RoundedBox args={[4.3, 0.22, 4.4]} radius={0.04} smoothness={2} position={[0, -0.27, 0]}>
           <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
         </RoundedBox>
@@ -257,8 +271,8 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         </mesh>
       </group>
 
-      {/* Twin ublk NVMe io_uring bridge silhouette at [4.6, 0.5, -2.2] */}
-      <group position={[4.6, 0.5, -2.2]}>
+      {/* Twin ublk NVMe io_uring bridge silhouette at [4.8, 0.5, -2.4] */}
+      <group position={[4.8, 0.5, -2.4]}>
         <RoundedBox args={[3.5, 0.18, 4.4]} radius={0.04} smoothness={2} position={[0, -0.29, 0]}>
           <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'pcb', map: pcbTex })} />
         </RoundedBox>
@@ -270,14 +284,14 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         ))}
       </group>
 
-      {/* Host network base slab at [0, 0.35, 3.0] */}
-      <RoundedBox args={[12.5, 0.46, 3.3]} radius={0.04} smoothness={2} position={[0, 0.35, 3.0]}>
+      {/* Host network base slab at [0, 0.35, 3.55] */}
+      <RoundedBox args={[13.8, 0.46, 3.3]} radius={0.04} smoothness={2} position={[0, 0.35, 3.55]}>
         <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
       </RoundedBox>
 
-      {/* ===================== 2. SUPPORTED GLASS MEZZANINE TRAY (y = 1.38, z = 3.1) ===================== */}
+      {/* ===================== 2. SUPPORTED GLASS MEZZANINE TRAY (y = 1.38, z = 3.55) ===================== */}
       <group>
-        <RoundedBox args={[12.6, 0.14, 2.7]} radius={0.03} smoothness={2} position={[0, 1.38, 3.1]}>
+        <RoundedBox args={[13.8, 0.14, 2.7]} radius={0.03} smoothness={2} position={[0, 1.38, 3.55]}>
           <meshPhysicalMaterial
             {...frostedGlassProps(tokens, {
               opacity: tokens.mode === 'dark' ? 0.34 : 0.48,
@@ -296,7 +310,7 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
 
         {/* Flanking peer DaemonSet hardware silhouettes seated flush on mezzanine (y = 1.45) */}
         {TWIN_DAEMON_XS.map((dx, i) => (
-          <group key={i} position={[dx, 1.85, 3.1]}>
+          <group key={i} position={[dx, 1.83, 3.55]}>
             <RoundedBox args={[2.0, 0.76, 1.95]} radius={0.06} smoothness={2}>
               <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'base' })} />
             </RoundedBox>
@@ -313,7 +327,7 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
           </group>
         ))}
 
-        {/* TWIN DART P2P HONEYCOMB + MICROWAVE ANTENNA — tip reaches EXACT NODE_B_DART_ANTENNA_LOCAL = [-0.05, 3.12, 3.1] */}
+        {/* TWIN DART P2P HONEYCOMB + MICROWAVE ANTENNA — tip reaches EXACT NODE_B_DART_ANTENNA_LOCAL = [0.0, 3.12, 3.55] */}
         <group position={[NODE_B_DART_ANTENNA_LOCAL[0], DART_BASE_Y, NODE_B_DART_ANTENNA_LOCAL[2]]}>
           {/* Base tray seated flush at y = 1.45 (-0.525 local) */}
           <RoundedBox args={[2.28, 0.14, 2.18]} radius={0.04} smoothness={2} position={[0, -0.455, 0]}>
@@ -379,7 +393,7 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
             </mesh>
           </group>
 
-          {/* Radiating Tip Beacon at EXACT NODE_B_DART_ANTENNA_LOCAL = [-0.05, 3.12, 3.1] */}
+          {/* Radiating Tip Beacon at EXACT NODE_B_DART_ANTENNA_LOCAL = [0.0, 3.12, 3.55] */}
           <mesh position={[0, TWIN_DART_TIP_OFFSET_Y - 0.075, 0]}>
             <cylinderGeometry args={[0.07, 0.09, 0.06, 12]} />
             <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
@@ -394,8 +408,53 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         </group>
       </group>
 
-      {/* ===================== 3. TWIN FASTLET BLADE RACK ENCLOSURE ([-1.6, 3.5, -1.4]) ===================== */}
-      <group position={[-1.6, 3.5, -1.4]}>
+      {/* Grounded structural stanchions & underside tie rails supporting Node B upper twin bays (zero floating!) */}
+      <group>
+        {TWIN_LEFT_POD_STANCHIONS.map((p, idx) => (
+          <mesh key={`l-${idx}`} position={p}>
+            <cylinderGeometry args={[0.075, 0.088, 1.46, 10]} />
+            <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+          </mesh>
+        ))}
+        <mesh position={[-2.1, 1.54, -4.05]}>
+          <boxGeometry args={[7.0, 0.1, 0.1]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+        <mesh position={[-5.5, 1.54, -1.55]}>
+          <boxGeometry args={[0.1, 0.1, 5.0]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+        <mesh position={[1.3, 1.54, -1.55]}>
+          <boxGeometry args={[0.1, 0.1, 5.0]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+
+        {TWIN_RIGHT_POD_STANCHIONS.map((p, idx) => (
+          <mesh key={`r-${idx}`} position={p}>
+            <cylinderGeometry args={[0.072, 0.085, 1.31, 10]} />
+            <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+          </mesh>
+        ))}
+        <mesh position={[4.6, 1.39, -4.1]}>
+          <boxGeometry args={[4.4, 0.1, 0.1]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+        <mesh position={[4.4, 1.39, 1.35]}>
+          <boxGeometry args={[3.8, 0.1, 0.1]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+        <mesh position={[2.6, 1.39, -1.38]}>
+          <boxGeometry args={[0.1, 0.1, 5.5]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+        <mesh position={[6.2, 1.39, -1.38]}>
+          <boxGeometry args={[0.1, 0.1, 5.5]} />
+          <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+        </mesh>
+      </group>
+
+      {/* ===================== 3. TWIN FASTLET BLADE RACK ENCLOSURE ([-2.1, 3.5, -1.55]) ===================== */}
+      <group position={[-2.1, 3.5, -1.55]}>
         {/* Anodized floor tray */}
         <RoundedBox args={[7.2, 0.14, 5.2]} radius={0.04} smoothness={2} position={[0, -1.83, 0]}>
           <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
@@ -454,8 +513,8 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         </mesh>
       </group>
 
-      {/* Twin Standby Fastlet Pod #2 open glass frame at [4.2, 2.75, -2.7] */}
-      <group position={[4.2, 2.75, -2.7]}>
+      {/* Twin Standby Fastlet Pod #2 open glass frame at [4.4, 2.75, -2.85] */}
+      <group position={[4.4, 2.75, -2.85]}>
         <RoundedBox args={[4.0, 0.12, 2.8]} radius={0.03} smoothness={2} position={[0, -1.24, 0]}>
           <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
         </RoundedBox>
@@ -503,8 +562,8 @@ const PeerNodeTwinInterior: React.FC<PeerNodeTwinInteriorProps> = ({ tokens, hig
         <meshStandardMaterial {...accentEmissiveProps(tokens, vmAccent, { active: highlighted })} />
       </instancedMesh>
 
-      {/* ===================== 4. TWIN CORRUGATED ISO SHIPPING CONTAINER POD ([4.2, 2.75, 0.35]) ===================== */}
-      <group position={[4.2, 2.75, 0.35]}>
+      {/* ===================== 4. TWIN CORRUGATED ISO SHIPPING CONTAINER POD ([4.4, 2.75, 0.25]) ===================== */}
+      <group position={[4.4, 2.75, 0.25]}>
         {/* Inner corrugated steel body */}
         <mesh>
           <boxGeometry args={[3.86, 2.46, 2.36]} />

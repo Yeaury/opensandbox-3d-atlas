@@ -338,20 +338,28 @@ export const SpatialTagProjector: React.FC = () => {
         );
       } else {
         inScope = tag.scopes.some(
-          (sc) => (sc === 'L0' || sc === 'L1' || sc === 'L2') && effectiveWorld[sc as WorldLabelScope],
+          (sc) =>
+            (sc === 'L0' || sc === 'L1-OSB' || sc === 'L1' || sc === 'L2-OSB' || sc === 'L2') &&
+            effectiveWorld[sc as WorldLabelScope],
         );
       }
 
-      // In L1 camera zone under 'auto' scope, expose subtle interactive CAD preview pins on visible L2 interior hardware
-      // so users immediately see Fastlet modules are inspectable on hover/click without crowding L1 cards
+      // Subtle interactive CAD preview pins for deeper details visible inside the continuous campus world:
+      // - In L0 ('auto'): show lightweight pins on L1-OSB-only detail hardware (4 OSB platform modules)
+      // - In L1 ('auto'): show lightweight pins on L2 (Fastlet interior) & L2-OSB (Container Pod interior + Pool + Snapshot)
       const isPreviewPin =
         !inScope &&
         !isWorkbenchLevel(level) &&
         labelScopeMode === 'auto' &&
-        cameraLodZone === 'L1' &&
-        Boolean(tag.scopes?.includes('L2') && !tag.scopes.includes('L1')) &&
         Boolean(tag.entityId) &&
-        !tag.noLeader;
+        !tag.noLeader &&
+        ((cameraLodZone === 'L0' &&
+          Boolean(tag.scopes?.includes('L1-OSB') && !tag.scopes.includes('L0'))) ||
+          (cameraLodZone === 'L1' &&
+            Boolean(
+              (tag.scopes?.includes('L2') || tag.scopes?.includes('L2-OSB')) &&
+                !tag.scopes.includes('L1'),
+            )));
 
       if (!inScope && !isPreviewPin && !isActive) {
         hiddenIds.push(id);

@@ -102,11 +102,11 @@ export const SceneLighting: React.FC = () => {
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-camera-near={1}
-        shadow-camera-far={115}
-        shadow-camera-left={-32}
-        shadow-camera-right={32}
-        shadow-camera-top={32}
-        shadow-camera-bottom={-32}
+        shadow-camera-far={135}
+        shadow-camera-left={-38}
+        shadow-camera-right={38}
+        shadow-camera-top={38}
+        shadow-camera-bottom={-38}
       />
 
       {/* Cool fill light */}
@@ -129,24 +129,16 @@ export const SceneLighting: React.FC = () => {
 
       {/* Precision architectural blueprint grid */}
       <Grid
-        position={[
-          0,
-          level === 'L3' || level === 'L3-OSB'
-            ? -4.55
-            : level === 'L1-OSB' || level === 'L2-OSB'
-              ? -1.78
-              : -0.05,
-          0,
-        ]}
-        args={[90, 90]}
+        position={[0, level === 'L3' || level === 'L3-OSB' ? -4.55 : -0.05, 0]}
+        args={[130, 130]}
         cellSize={1.5}
         cellThickness={0.55}
         cellColor={s.gridCell}
         sectionSize={7.5}
         sectionThickness={1.1}
         sectionColor={s.gridSection}
-        fadeDistance={78}
-        fadeStrength={1.6}
+        fadeDistance={125}
+        fadeStrength={1.45}
         infiniteGrid
       />
     </>

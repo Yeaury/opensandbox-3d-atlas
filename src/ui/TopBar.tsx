@@ -68,13 +68,13 @@ const TRACK_ISLANDS: TrackIslandConfig[] = [
         id: 'L0',
         keyHint: '1',
         label: '全景',
-        tip: '共享大世界：控制面与 Docker / 纯 K8s / FSB 三路运行时全景（快捷键 1）',
+        tip: '统一大园区全景：北排 3 座广场 + 南排 Docker / Node A 双舱 / Node B（快捷键 1）',
       },
       {
         id: 'L1',
         keyHint: '2',
         label: '宿主机',
-        tip: '共享大世界：Worker Node A 裸金属内核、5 DaemonSets 与容器/Fastlet 分叉点（快捷键 2）',
+        tip: '平滑飞入 Worker Node A 对称双舱（左 Fastlet 舱 · 右 OSB 容器舱 · 5 DaemonSets，快捷键 2）',
       },
     ],
   },
@@ -92,19 +92,19 @@ const TRACK_ISLANDS: TrackIslandConfig[] = [
         id: 'L1-OSB',
         keyHint: '3',
         label: '平台',
-        tip: 'OSB 纵深 1：生态入口、客户端池、Server 总控、多租户/金库、Redis/PG 总线、Ingress 唤醒与 NodeAgent（快捷键 3）',
+        tip: '平滑飞向西北/北中 OSB 广场：生态入口、客户端池、Server 总控、多租户/金库、Redis/PG 总线与 Ingress（快捷键 3）',
       },
       {
         id: 'L2-OSB',
         keyHint: '4',
-        label: '容器池',
-        tip: 'OSB 纵深 2：纯 K8s Pool 预热池、透视 Container Pod、task-executor 与节点快照工具链（快捷键 4）',
+        label: '容器舱',
+        tip: '平滑飞入 Node A 右半 OSB 容器舱：Container Pod 4 舱、镂空 Pool 暖机槽与节点快照湾（快捷键 4）',
       },
       {
         id: 'L3-OSB',
         keyHint: '5',
-        label: '引擎',
-        tip: 'OSB 纵深 3：execd 四舱室/加固底座 × Per-Pod Egress 五段安全管线双塔显微（快捷键 5）',
+        label: '引擎显微',
+        tip: '切入微观爆炸台：execd 四舱室/加固底座 × Per-Pod Egress 五段安全管线双塔显微（快捷键 5）',
       },
     ],
   },
@@ -122,43 +122,39 @@ const TRACK_ISLANDS: TrackIslandConfig[] = [
         id: 'L2',
         keyHint: '6',
         label: 'Fastlet',
-        tip: 'FSB 纵深 1：平滑飞入 Node A 内 Fastlet Pod #1 内部舱室与 24/160 FCVM 阵列（快捷键 6）',
+        tip: '平滑飞入 Node A 左半 Fastlet Pod #1 内部舱室与 24/160 FCVM 阵列（快捷键 6）',
       },
       {
         id: 'L3',
         keyHint: '7',
-        label: 'FCVM',
-        tip: 'FSB 纵深 2：单台 Firecracker MicroVM & OverlayBD / Native S3 四层爆炸台（快捷键 7）',
+        label: 'FCVM 显微',
+        tip: '切入微观爆炸台：单台 Firecracker MicroVM & OverlayBD / Native S3 四层爆炸台（快捷键 7）',
       },
     ],
   },
 ];
 
 const WORLD_SCOPE_ITEMS: Array<{ id: WorldLabelScope; title: string; sub: string; color: string }> = [
-  { id: 'L0', title: 'L0 控制面与三路后端', sub: 'OSB · Docker 单机 · K8s · FastPath · S3', color: '#38bdf8' },
-  { id: 'L1', title: 'L1 宿主机与守护进程', sub: 'KVM · XFS · ublk · 5 DaemonSets · 容器 Pod', color: '#818cf8' },
-  { id: 'L2', title: 'L2 Fastlet 内部', sub: 'Core · 水位液柱 · 防火墙金库 · 刀片阵列', color: '#34d399' },
+  { id: 'L0', title: 'L0 全景与分区广场', sub: '3 广场 · Docker 展台 · 双节点全景', color: '#38bdf8' },
+  { id: 'L1-OSB', title: 'OSB 平台细部区', sub: '生态网关 · 客户端池 · 租户金库 · 状态总线', color: '#22d3ee' },
+  { id: 'L1', title: 'L1 宿主机与守护进程', sub: 'KVM · XFS · ublk · 5 DaemonSets · 双舱外壳', color: '#818cf8' },
+  { id: 'L2-OSB', title: 'OSB 容器与快照舱', sub: 'Container Pod 4 舱 · Pool 暖机槽 · 快照湾', color: '#14b8a6' },
+  { id: 'L2', title: 'FSB Fastlet 舱内部', sub: 'Core · 水位液柱 · 防火墙金库 · 刀片阵列', color: '#34d399' },
 ];
+
+const WORLD_SCOPE_SHORT_LABEL: Record<WorldLabelScope, string> = {
+  L0: 'L0',
+  'L1-OSB': '平台',
+  L1: 'L1',
+  'L2-OSB': '容器',
+  L2: 'L2',
+};
 
 const L3_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
   { id: 'deck4', title: 'Deck 04 · 用户态与内存', sub: 'sandbox-init · execd · DIMM RAM', color: '#38bdf8' },
   { id: 'deck3', title: 'Deck 03 · 内核与 VirtIO', sub: 'Guest Kernel · 4 VirtIO PCIe 卡', color: '#34d399' },
   { id: 'deck2', title: 'Deck 02 · VMM 与安全笼', sub: 'Firecracker · Jailer · VirtIO Balloon', color: '#c084fc' },
   { id: 'deck1', title: 'Deck 01 · 存储与网络底座', sub: 'OverlayBD · DART · XFS · vmtap0', color: '#f59e0b' },
-];
-
-const L1_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
-  { id: 'deck4', title: '西区 · 生态入口与客户端池', sub: 'Console / E2B / MCP · Redis Client Pool', color: '#38bdf8' },
-  { id: 'deck3', title: '中区 · 平台总控、租户与总线', sub: 'OSB Server · Tenant/Vault · Redis & PG', color: '#34d399' },
-  { id: 'deck2', title: '东后 · Ingress 唤醒网关', sub: 'f1. 验签 · /internal/init 403 · Wake Flight', color: '#818cf8' },
-  { id: 'deck1', title: '东前 · NodeAgent 采集线', sub: 'CRI / eBPF / vmconsole · Pipeline · OSS', color: '#f59e0b' },
-];
-
-const L2_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
-  { id: 'deck4', title: '左区 · Pool 预热池与 Operator', sub: 'K8sOperatorTower · PackedSchedule · poolRef:"*"', color: '#38bdf8' },
-  { id: 'deck3', title: '中区 · Container Pod 剖面', sub: 'execd-installer · execd · task-executor · Sidecar', color: '#34d399' },
-  { id: 'deck2', title: '右区 · 节点快照与 OCI 仓库', sub: 'image-committer · qemu-v1 · vmstate-loader · Silos', color: '#f59e0b' },
-  { id: 'deck1', title: '舞台底座与龙门支架', sub: '纯 K8s 容器单一尺度工作台', color: '#818cf8' },
 ];
 
 const L3_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
@@ -226,16 +222,14 @@ export const TopBar: React.FC = () => {
   const activeViewId: ZoomLevel = inWorkbench ? level : cameraLodZone;
   const isDark = theme === 'dark';
 
-  const workbenchDeckItems =
-    level === 'L1-OSB'
-      ? L1_OSB_DECK_ITEMS
-      : level === 'L2-OSB'
-        ? L2_OSB_DECK_ITEMS
-        : level === 'L3-OSB'
-          ? L3_OSB_DECK_ITEMS
-          : L3_DECK_ITEMS;
+  const workbenchDeckItems = level === 'L3-OSB' ? L3_OSB_DECK_ITEMS : L3_DECK_ITEMS;
 
-  const allWorldEnabled = effectiveWorld.L0 && effectiveWorld.L1 && effectiveWorld.L2;
+  const allWorldEnabled =
+    effectiveWorld.L0 &&
+    effectiveWorld['L1-OSB'] &&
+    effectiveWorld.L1 &&
+    effectiveWorld['L2-OSB'] &&
+    effectiveWorld.L2;
   const allL3Enabled = effectiveL3.deck4 && effectiveL3.deck3 && effectiveL3.deck2 && effectiveL3.deck1;
   const isAllPresetActive =
     labelScopeMode === 'custom' && (inWorkbench ? allL3Enabled : allWorldEnabled);
@@ -245,7 +239,7 @@ export const TopBar: React.FC = () => {
     if (labelMode === 'pins') return '靶点';
     if (labelScopeMode === 'focus') return '仅焦点';
     if (labelScopeMode === 'auto') {
-      return inWorkbench ? '全区' : `自动(${cameraLodZone})`;
+      return inWorkbench ? '全区' : `自动(${WORLD_SCOPE_SHORT_LABEL[cameraLodZone]})`;
     }
     if (inWorkbench) {
       const count = (['deck4', 'deck3', 'deck2', 'deck1'] as L3DeckScope[]).filter((d) => effectiveL3[d]).length;
@@ -253,10 +247,13 @@ export const TopBar: React.FC = () => {
       if (count === 0) return '仅焦点';
       return `${count}/4层`;
     }
-    const activeScopes = (['L0', 'L1', 'L2'] as WorldLabelScope[]).filter((sc) => effectiveWorld[sc]);
-    if (activeScopes.length === 3) return '全范围';
+    const activeScopes = (['L0', 'L1-OSB', 'L1', 'L2-OSB', 'L2'] as WorldLabelScope[]).filter(
+      (sc) => effectiveWorld[sc],
+    );
+    if (activeScopes.length === 5) return '全范围';
     if (activeScopes.length === 0) return '仅焦点';
-    return activeScopes.join('+');
+    if (activeScopes.length <= 2) return activeScopes.map((sc) => WORLD_SCOPE_SHORT_LABEL[sc]).join('+');
+    return `${activeScopes.length}/5区`;
   })();
 
   const handleBookmarkClick = (target: ZoomLevel) => {
@@ -627,8 +624,8 @@ export const TopBar: React.FC = () => {
                     }}
                     title={
                       inWorkbench
-                        ? '默认显示当前显微台全部 4 个分区/甲板标签'
-                        : '根据镜头在 3D 世界中的实时空间距离自动切换 L0 / L1 / L2 标签范围'
+                        ? '默认显示当前显微台全部 4 层甲板标签'
+                        : '根据镜头在统一大园区中的实时空间位置自动切换 5 个区域的标签范围'
                     }
                   >
                     {inWorkbench ? '全区显示' : '随镜头自动'}
@@ -718,7 +715,9 @@ export const TopBar: React.FC = () => {
                       const checked = effectiveWorld[item.id];
                       const isLiveZone = labelScopeMode === 'auto' && cameraLodZone === item.id;
                       const isPreviewZone =
-                        labelScopeMode === 'auto' && cameraLodZone === 'L1' && item.id === 'L2';
+                        labelScopeMode === 'auto' &&
+                        ((cameraLodZone === 'L0' && item.id === 'L1-OSB') ||
+                          (cameraLodZone === 'L1' && (item.id === 'L2' || item.id === 'L2-OSB')));
                       return (
                         <button
                           key={item.id}
@@ -788,7 +787,7 @@ export const TopBar: React.FC = () => {
                                     color: 'var(--text-secondary)',
                                   }}
                                 >
-                                  舱内靶点
+                                  交互靶点
                                 </span>
                               )}
                             </div>

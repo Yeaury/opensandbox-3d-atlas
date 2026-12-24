@@ -46,17 +46,15 @@ export const ScenarioBar: React.FC = () => {
       style={{
         position: 'fixed',
         bottom: 12,
-        // Stay clear of both 288px LeftDock (left) and 356px InspectorDrawer (right)
-        left: leftOpen ? 312 : inspectorOpen ? 14 : '50%',
-        transform: inspectorOpen || leftOpen ? 'none' : 'translateX(-50%)',
+        // Stay clear of LeftDock (288px left), InspectorDrawer (356px right), and bottom-right ViewportControls (~370px)
+        left: leftOpen ? 312 : 14,
+        transform: 'none',
         width:
           leftOpen && inspectorOpen
-            ? 'min(740px, calc(100vw - 690px))'
-            : inspectorOpen
-              ? 'min(740px, calc(100vw - 392px))'
-              : leftOpen
-                ? 'min(740px, calc(100vw - 326px))'
-                : 'min(780px, calc(100vw - 32px))',
+            ? 'min(740px, calc(100vw - 700px))'
+            : leftOpen
+              ? 'min(740px, calc(100vw - 700px))'
+              : 'min(740px, calc(100vw - 404px))',
         zIndex: 42,
         borderRadius: 13,
         padding: '10px 14px',

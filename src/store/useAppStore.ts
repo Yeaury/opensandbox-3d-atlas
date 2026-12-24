@@ -19,7 +19,7 @@ export type LeftPanelMode = 'none' | 'scenarios' | 'atlas';
 export type NavMode = 'orbit' | 'fly';
 export type LabelMode = 'full' | 'pins' | 'off';
 export type LabelScopeMode = 'auto' | 'custom' | 'focus';
-export type WorldLabelScope = 'L0' | 'L1' | 'L2';
+export type WorldLabelScope = 'L0' | 'L1-OSB' | 'L1' | 'L2-OSB' | 'L2';
 export type L3DeckScope = 'deck4' | 'deck3' | 'deck2' | 'deck1';
 export type TagScope = WorldLabelScope | L3DeckScope;
 
@@ -29,14 +29,16 @@ export function getEffectiveWorldScopes(state: {
   worldLabelScopes: Record<WorldLabelScope, boolean>;
 }): Record<WorldLabelScope, boolean> {
   if (state.labelScopeMode === 'focus') {
-    return { L0: false, L1: false, L2: false };
+    return { L0: false, 'L1-OSB': false, L1: false, 'L2-OSB': false, L2: false };
   }
   if (state.labelScopeMode === 'custom') {
     return state.worldLabelScopes;
   }
   return {
     L0: state.cameraLodZone === 'L0',
+    'L1-OSB': state.cameraLodZone === 'L1-OSB',
     L1: state.cameraLodZone === 'L1',
+    'L2-OSB': state.cameraLodZone === 'L2-OSB',
     L2: state.cameraLodZone === 'L2',
   };
 }
@@ -139,7 +141,7 @@ export const useAppStore = create<AppState>((set) => ({
 
   labelMode: 'full',
   labelScopeMode: 'auto',
-  worldLabelScopes: { L0: true, L1: false, L2: false },
+  worldLabelScopes: { L0: true, 'L1-OSB': false, L1: false, 'L2-OSB': false, L2: false },
   l3DeckScopes: { deck4: true, deck3: true, deck2: true, deck1: true },
   showLabels: true,
   xrayMode: false,
@@ -265,7 +267,13 @@ export const useAppStore = create<AppState>((set) => ({
       }
       return {
         labelScopeMode: 'custom',
-        worldLabelScopes: { L0: enabled, L1: enabled, L2: enabled },
+        worldLabelScopes: {
+          L0: enabled,
+          'L1-OSB': enabled,
+          L1: enabled,
+          'L2-OSB': enabled,
+          L2: enabled,
+        },
         labelMode: enabled && s.labelMode === 'off' ? 'full' : s.labelMode,
         showLabels: enabled ? true : s.showLabels,
       };

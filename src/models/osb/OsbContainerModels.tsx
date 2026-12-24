@@ -17,651 +17,22 @@ import {
   frostedGlassProps,
   getSilkscreenTexture,
 } from '../../theme/materials';
-import { useAppStore } from '../../store/useAppStore';
+import { isWorkbenchLevel } from '../../schema/spatial';
+import { useAppStore, type TagScope } from '../../store/useAppStore';
 
 type Vec3 = [number, number, number];
 type ContainerEgressVerdict = 'allow' | 'deny' | 'vault-inject' | 'none';
 
 const BOLT_ANGLES_4 = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
-const BOLT_ANGLES_6 = Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2);
 const BOLT_ANGLES_8 = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2);
 const SPOKE_ANGLES_3 = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
 const FIN_ANGLES_8 = Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2);
 const TRIPOD_ANGLES_3 = [Math.PI / 6, (Math.PI * 5) / 6, (Math.PI * 3) / 2];
 
 /* ============================================================================
- * 0. GroundedSteelGantry — Bolted H-Column Structural Gantry Frame
- *    Eliminates floating upper decks by grounding Operator & OCI Registry flush
- *    onto the stage plinth (y = -1.48) up to deckTopY (y = 2.43).
- * ========================================================================== */
-export interface GroundedSteelGantryProps {
-  position: Vec3;
-  deckWidth: number;
-  deckDepth: number;
-  floorY?: number;
-  deckTopY?: number;
-  deckThickness?: number;
-  accentColor: string;
-  tokens: ThemeTokens;
-  /** Render underside stainless riser docking flange (for Right Rear Gantry) */
-  riserPort?: boolean;
-  riserActive?: boolean;
-}
-
-export const GroundedSteelGantry: React.FC<GroundedSteelGantryProps> = ({
-  position,
-  deckWidth,
-  deckDepth,
-  floorY = -1.48,
-  deckTopY = 2.43,
-  deckThickness = 0.16,
-  accentColor,
-  tokens,
-  riserPort = false,
-  riserActive = false,
-}) => {
-  const deckBottomY = deckTopY - deckThickness;
-  const deckCenterY = deckBottomY + deckThickness * 0.5;
-  const colHeight = deckBottomY - floorY;
-  const colCenterY = floorY + colHeight * 0.5;
-
-  const cx = deckWidth * 0.5 - 0.24;
-  const cz = deckDepth * 0.5 - 0.22;
-
-  // Two stacked structural X-bracing bays along rear & sides
-  const yBot = floorY + 0.24;
-  const yMid = floorY + colHeight * 0.5;
-  const yTop = deckBottomY - 0.14;
-  const lowerSpanY = yMid - yBot;
-  const upperSpanY = yTop - yMid;
-
-  const rearSpanX = cx * 2;
-  const rearLowerLen = Math.hypot(rearSpanX, lowerSpanY);
-  const rearLowerAng = Math.atan2(rearSpanX, lowerSpanY);
-  const rearUpperLen = Math.hypot(rearSpanX, upperSpanY);
-  const rearUpperAng = Math.atan2(rearSpanX, upperSpanY);
-
-  const sideSpanZ = cz * 2;
-  const sideLowerLen = Math.hypot(sideSpanZ, lowerSpanY);
-  const sideLowerAng = Math.atan2(sideSpanZ, lowerSpanY);
-  const sideUpperLen = Math.hypot(sideSpanZ, upperSpanY);
-  const sideUpperAng = Math.atan2(sideSpanZ, upperSpanY);
-
-  const brushedProps = anodizedMetalProps(tokens, { variant: 'brushed' });
-  const darkProps = anodizedMetalProps(tokens, { variant: 'dark' });
-  const baseProps = anodizedMetalProps(tokens, { variant: 'base' });
-
-  const columnCoords: Array<[number, number]> = [
-    [-cx, -cz],
-    [cx, -cz],
-    [-cx, cz],
-    [cx, cz],
-  ];
-
-  return (
-    <group position={position} raycast={() => null}>
-      {/* 4 Solid Brushed-Aluminum H-Columns seated flush on stage floorY */}
-      {columnCoords.map(([px, pz], idx) => (
-        <group key={idx} position={[px, 0, pz]}>
-          {/* Machined steel base flange pad flush at floorY */}
-          <RoundedBox
-            args={[0.42, 0.06, 0.42]}
-            radius={0.014}
-            smoothness={2}
-            position={[0, floorY + 0.03, 0]}
-            castShadow
-            receiveShadow
-          >
-            <meshPhysicalMaterial {...darkProps} />
-          </RoundedBox>
-          {/* 4 corner hex anchor bolts on base flange */}
-          {BOLT_ANGLES_4.map((ang, bIdx) => (
-            <mesh
-              key={bIdx}
-              position={[Math.cos(ang) * 0.14, floorY + 0.072, Math.sin(ang) * 0.14]}
-            >
-              <cylinderGeometry args={[0.022, 0.022, 0.028, 6]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-          ))}
-
-          {/* H-beam central web */}
-          <mesh position={[0, colCenterY, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.075, colHeight, 0.17]} />
-            <meshPhysicalMaterial {...darkProps} />
-          </mesh>
-          {/* H-beam front & rear parallel flanges */}
-          <mesh position={[0, colCenterY, 0.095]} castShadow receiveShadow>
-            <boxGeometry args={[0.21, colHeight, 0.036]} />
-            <meshPhysicalMaterial {...brushedProps} />
-          </mesh>
-          <mesh position={[0, colCenterY, -0.095]} castShadow receiveShadow>
-            <boxGeometry args={[0.21, colHeight, 0.036]} />
-            <meshPhysicalMaterial {...brushedProps} />
-          </mesh>
-
-          {/* Mid-height bolted splice collar */}
-          <mesh position={[0, yMid, 0]} castShadow>
-            <boxGeometry args={[0.26, 0.12, 0.26]} />
-            <meshPhysicalMaterial {...darkProps} />
-          </mesh>
-
-          {/* Upper structural saddle bracket meeting underside of gantry platform */}
-          <mesh position={[0, deckBottomY - 0.07, 0]} castShadow>
-            <boxGeometry args={[0.3, 0.14, 0.3]} />
-            <meshPhysicalMaterial {...darkProps} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Horizontal Structural Tie Beams (Rear, Left, Right, plus Front Mid-Tie) */}
-      {[yMid, yTop].map((ty, idx) => (
-        <React.Fragment key={idx}>
-          {/* Rear horizontal beam */}
-          <mesh position={[0, ty, -cz]} castShadow>
-            <boxGeometry args={[rearSpanX, 0.085, 0.085]} />
-            <meshPhysicalMaterial {...brushedProps} />
-          </mesh>
-          {/* Left & right side horizontal beams */}
-          {[-cx, cx].map((sx, sIdx) => (
-            <mesh key={sIdx} position={[sx, ty, 0]} castShadow>
-              <boxGeometry args={[0.085, 0.085, sideSpanZ]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-          ))}
-        </React.Fragment>
-      ))}
-      {/* Front upper header beam + slim conduit clamp rail */}
-      <mesh position={[0, yTop, cz]} castShadow>
-        <boxGeometry args={[rearSpanX, 0.095, 0.095]} />
-        <meshPhysicalMaterial {...brushedProps} />
-      </mesh>
-      <mesh position={[0, yMid, cz]} castShadow>
-        <boxGeometry args={[rearSpanX, 0.06, 0.06]} />
-        <meshPhysicalMaterial {...darkProps} />
-      </mesh>
-
-      {/* Rear Face Stacked Steel Diagonal X-Bracing */}
-      <group position={[0, yBot + lowerSpanY * 0.5, -cz]}>
-        <mesh rotation={[0, 0, -rearLowerAng]} castShadow>
-          <cylinderGeometry args={[0.028, 0.028, rearLowerLen, 8]} />
-          <meshPhysicalMaterial {...brushedProps} />
-        </mesh>
-        <mesh rotation={[0, 0, rearLowerAng]} castShadow>
-          <cylinderGeometry args={[0.028, 0.028, rearLowerLen, 8]} />
-          <meshPhysicalMaterial {...brushedProps} />
-        </mesh>
-        {/* Center gusset boss */}
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.068, 0.068, 0.065, 12]} />
-          <meshPhysicalMaterial {...darkProps} />
-        </mesh>
-      </group>
-      <group position={[0, yMid + upperSpanY * 0.5, -cz]}>
-        <mesh rotation={[0, 0, -rearUpperAng]} castShadow>
-          <cylinderGeometry args={[0.028, 0.028, rearUpperLen, 8]} />
-          <meshPhysicalMaterial {...brushedProps} />
-        </mesh>
-        <mesh rotation={[0, 0, rearUpperAng]} castShadow>
-          <cylinderGeometry args={[0.028, 0.028, rearUpperLen, 8]} />
-          <meshPhysicalMaterial {...brushedProps} />
-        </mesh>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.068, 0.068, 0.065, 12]} />
-          <meshPhysicalMaterial {...darkProps} />
-        </mesh>
-      </group>
-
-      {/* Left & Right Side Stacked Diagonal X-Bracing */}
-      {[-cx, cx].map((sx, sIdx) => (
-        <React.Fragment key={sIdx}>
-          <group position={[sx, yBot + lowerSpanY * 0.5, 0]}>
-            <mesh rotation={[sideLowerAng, 0, 0]} castShadow>
-              <cylinderGeometry args={[0.024, 0.024, sideLowerLen, 8]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-            <mesh rotation={[-sideLowerAng, 0, 0]} castShadow>
-              <cylinderGeometry args={[0.024, 0.024, sideLowerLen, 8]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-          </group>
-          <group position={[sx, yMid + upperSpanY * 0.5, 0]}>
-            <mesh rotation={[sideUpperAng, 0, 0]} castShadow>
-              <cylinderGeometry args={[0.024, 0.024, sideUpperLen, 8]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-            <mesh rotation={[-sideUpperAng, 0, 0]} castShadow>
-              <cylinderGeometry args={[0.024, 0.024, sideUpperLen, 8]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-          </group>
-        </React.Fragment>
-      ))}
-
-      {/* Chamfered Steel Upper Platform Deck (top surface strictly at y = deckTopY) */}
-      <RoundedBox
-        args={[deckWidth, deckThickness, deckDepth]}
-        radius={0.04}
-        smoothness={3}
-        position={[0, deckCenterY, 0]}
-        castShadow
-        receiveShadow
-      >
-        <meshPhysicalMaterial {...baseProps} />
-        <Edges color={tokens.materials.chamferEdge} threshold={18} />
-      </RoundedBox>
-
-      {/* Front anodized safety fascia strip with subtle accent telemetry bar */}
-      <mesh position={[0, deckCenterY, deckDepth * 0.5 + 0.012]}>
-        <boxGeometry args={[deckWidth - 0.55, 0.042, 0.022]} />
-        <meshStandardMaterial
-          {...accentEmissiveProps(tokens, accentColor, { active: riserActive })}
-        />
-      </mesh>
-
-      {/* Optional underside vertical stainless riser docking flange (Right Rear Gantry) */}
-      {riserPort && (
-        <group position={[0, deckBottomY - 0.04, deckDepth * 0.5 - 0.25]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.26, 0.3, 0.09, 20]} />
-            <meshPhysicalMaterial {...brushedProps} />
-          </mesh>
-          <mesh position={[0, -0.06, 0]}>
-            <cylinderGeometry args={[0.17, 0.19, 0.08, 18]} />
-            <meshPhysicalMaterial {...darkProps} />
-          </mesh>
-          <mesh position={[0, -0.095, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.19, 0.024, 8, 24]} />
-            <meshStandardMaterial
-              {...accentEmissiveProps(tokens, accentColor, { active: riserActive })}
-            />
-          </mesh>
-          {BOLT_ANGLES_6.map((ang, bIdx) => (
-            <mesh
-              key={bIdx}
-              position={[Math.cos(ang) * 0.22, -0.048, Math.sin(ang) * 0.22]}
-            >
-              <cylinderGeometry args={[0.018, 0.018, 0.025, 6]} />
-              <meshPhysicalMaterial {...brushedProps} />
-            </mesh>
-          ))}
-        </group>
-      )}
-    </group>
-  );
-};
-
-/* ============================================================================
- * 1. OciRegistrySiloDeck — Compact 3-Silo OCI Artifact Registry seated flush
- *    on Right Rear Gantry (`artifact-registry`, scope="deck2")
- * ========================================================================== */
-export interface OciRegistrySiloDeckProps {
-  position: Vec3;
-  size?: Vec3;
-  scenarioActive: boolean;
-  uploadingActive: boolean;
-  tokens: ThemeTokens;
-  showLabels: boolean;
-}
-
-interface CompactSiloSpec {
-  key: string;
-  x: number;
-  z: number;
-  radius: number;
-  height: number;
-  fillRatio: number;
-  phase: number;
-}
-
-const COMPACT_SILOS: CompactSiloSpec[] = [
-  { key: 'oci-a', x: -1.24, z: -0.34, radius: 0.43, height: 1.32, fillRatio: 0.84, phase: 0.0 },
-  { key: 'oci-b', x: -0.22, z: -0.44, radius: 0.39, height: 1.18, fillRatio: 0.66, phase: 0.33 },
-  { key: 'oci-c', x: -0.82, z: 0.46, radius: 0.35, height: 1.02, fillRatio: 0.88, phase: 0.67 },
-];
-
-const COMPACT_CARTRIDGE_YS = [0.2, 0.5, 0.8];
-
-export const OciRegistrySiloDeck: React.FC<OciRegistrySiloDeckProps> = ({
-  position,
-  size = [4.0, 1.6, 2.3],
-  scenarioActive,
-  uploadingActive,
-  tokens,
-  showLabels,
-}) => {
-  const [, h] = size;
-  const plinthH = 0.18;
-  const deckTopY = -h / 2 + plinthH; // -0.62
-
-  const ringMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const commitLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const trayLedRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
-  const stateRef = useRef({ scenarioActive, uploadingActive, isDark: tokens.mode === 'dark' });
-  stateRef.current = { scenarioActive, uploadingActive, isDark: tokens.mode === 'dark' };
-
-  // Shared normalized LatheGeometry for the 3 cylindrical OCI silos (disposed cleanly on unmount)
-  const siloGeo = useMemo(() => {
-    const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.01, 0.0),
-      // Flanged base collar
-      new THREE.Vector2(1.12, 0.0),
-      new THREE.Vector2(1.12, 0.06),
-      new THREE.Vector2(1.06, 0.08),
-      new THREE.Vector2(1.0, 0.1),
-      // Lower wall -> 1st reinforcing rib
-      new THREE.Vector2(1.0, 0.31),
-      new THREE.Vector2(1.08, 0.33),
-      new THREE.Vector2(1.08, 0.37),
-      new THREE.Vector2(1.0, 0.39),
-      // Mid wall -> 2nd reinforcing rib
-      new THREE.Vector2(1.0, 0.6),
-      new THREE.Vector2(1.08, 0.62),
-      new THREE.Vector2(1.08, 0.66),
-      new THREE.Vector2(1.0, 0.68),
-      // Upper shoulder
-      new THREE.Vector2(1.0, 0.77),
-    ];
-    const domeSteps = 8;
-    for (let i = 1; i <= domeSteps; i++) {
-      const a = (i / domeSteps) * (Math.PI / 2);
-      const r = Math.max(0.22, Math.cos(a));
-      const y = 0.77 + Math.sin(a) * 0.18;
-      pts.push(new THREE.Vector2(r, y));
-    }
-    pts.push(new THREE.Vector2(0.24, 0.955));
-    pts.push(new THREE.Vector2(0.24, 1.0));
-    pts.push(new THREE.Vector2(0.005, 1.0));
-
-    const geo = new THREE.LatheGeometry(pts, 26);
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      siloGeo.dispose();
-    };
-  }, [siloGeo]);
-
-  useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
-    const t = clock.getElapsedTime();
-    const { scenarioActive: act, uploadingActive: up, isDark } = stateRef.current;
-    const hot = act || up;
-
-    for (let sIdx = 0; sIdx < COMPACT_SILOS.length; sIdx++) {
-      const silo = COMPACT_SILOS[sIdx];
-      const travelMin = deckTopY + silo.height * 0.13;
-      const travelSpan = silo.height * 0.62;
-      for (let rIdx = 0; rIdx < 2; rIdx++) {
-        const mesh = ringMeshRefs.current[sIdx * 2 + rIdx];
-        if (!mesh) continue;
-        if (hot) {
-          const frac = (t * 0.66 + silo.phase + rIdx * 0.5) % 1;
-          mesh.position.y = travelMin + frac * travelSpan;
-        } else {
-          mesh.position.y = deckTopY + silo.height * (rIdx === 0 ? 0.35 : 0.64);
-        }
-      }
-    }
-
-    if (commitLedMatRef.current) {
-      const base = isDark ? 0.95 : 0.42;
-      commitLedMatRef.current.emissiveIntensity = hot
-        ? base + (isDark ? 1.25 : 0.52) * (0.5 + 0.5 * Math.sin(t * 5.8))
-        : base + Math.sin(t * 2.1) * (isDark ? 0.25 : 0.1);
-    }
-
-    for (let i = 0; i < COMPACT_CARTRIDGE_YS.length; i++) {
-      const mat = trayLedRefs.current[i];
-      if (!mat) continue;
-      const wave = 0.5 + 0.5 * Math.sin(t * (hot ? 5.2 : 1.9) - i * 0.9);
-      mat.emissiveIntensity =
-        (hot ? (isDark ? 0.85 : 0.38) : isDark ? 0.42 : 0.18) +
-        wave * (hot ? (isDark ? 1.05 : 0.42) : isDark ? 0.3 : 0.12);
-    }
-  });
-
-  const storageCat = tokens.categories.storage;
-  const ctrlCat = tokens.categories.control;
-  const healthyCol = tokens.status.healthy;
-
-  return (
-    <ArchShell
-      id="artifact-registry"
-      position={position}
-      size={size}
-      category="storage"
-      title="OCI Registry"
-      subtitle="rootfs-v1 / qemu-v1 · @sha256"
-      badgeText="镜像归档"
-      labelVisible={showLabels}
-      labelScope="deck2"
-      labelOffset={[0.1, 1.12, -0.25]}
-      pinOffset={[0, 0.52, 0]}
-      scenarioActive={scenarioActive || uploadingActive}
-      disableLift
-      plinthHeight={plinthH}
-      bevelRadius={0.055}
-    >
-      {({ isHighlighted, xrayMode, interaction }) => {
-        const hot = isHighlighted || uploadingActive;
-        return (
-          <group>
-            {/* 3 Staggered Vertical LatheGeometry OCI Storage Silos */}
-            {COMPACT_SILOS.map((silo, sIdx) => {
-              const sightH = silo.height * 0.5;
-              const sightCenterY = deckTopY + silo.height * 0.44;
-              return (
-                <group key={silo.key}>
-                  <mesh
-                    geometry={siloGeo}
-                    position={[silo.x, deckTopY, silo.z]}
-                    scale={[silo.radius, silo.height, silo.radius]}
-                    castShadow
-                    receiveShadow
-                    {...interaction}
-                  >
-                    <meshPhysicalMaterial
-                      {...anodizedMetalProps(tokens, {
-                        variant: sIdx === 0 ? 'base' : 'brushed',
-                        highlighted: isHighlighted,
-                        accentColor: storageCat.primary,
-                        xray: xrayMode,
-                      })}
-                    />
-                  </mesh>
-
-                  {/* Recessed vertical sight-glass level gauge facing +Z */}
-                  <group position={[silo.x, sightCenterY, silo.z + silo.radius * 0.95]}>
-                    <mesh castShadow>
-                      <boxGeometry args={[0.13, sightH + 0.06, 0.055]} />
-                      <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
-                    </mesh>
-                    <mesh
-                      position={[0, -sightH * (1 - silo.fillRatio) * 0.5, 0.026]}
-                      raycast={() => null}
-                    >
-                      <boxGeometry args={[0.068, sightH * silo.fillRatio, 0.022]} />
-                      <meshStandardMaterial
-                        {...accentEmissiveProps(tokens, storageCat.primary, { active: hot })}
-                      />
-                    </mesh>
-                  </group>
-
-                  {/* Twin horizontal rising charging light rings */}
-                  {[0, 1].map((rIdx) => (
-                    <mesh
-                      key={rIdx}
-                      ref={(el) => {
-                        ringMeshRefs.current[sIdx * 2 + rIdx] = el;
-                      }}
-                      position={[
-                        silo.x,
-                        deckTopY + silo.height * (rIdx === 0 ? 0.35 : 0.64),
-                        silo.z,
-                      ]}
-                      rotation={[Math.PI / 2, 0, 0]}
-                      raycast={() => null}
-                    >
-                      <torusGeometry args={[silo.radius * 1.09, 0.02, 8, 24]} />
-                      <meshStandardMaterial
-                        {...accentEmissiveProps(tokens, storageCat.primary, {
-                          active: hot,
-                          intensity: hot ? (tokens.mode === 'dark' ? 1.7 : 0.72) : undefined,
-                        })}
-                      />
-                    </mesh>
-                  ))}
-                </group>
-              );
-            })}
-
-            {/* Overhead Stainless Transfer Manifold Tying All 3 Silos */}
-            <mesh
-              position={[-0.73, deckTopY + 1.12, -0.39]}
-              rotation={[0, 0.1, Math.PI / 2]}
-              castShadow
-              raycast={() => null}
-            >
-              <cylinderGeometry args={[0.04, 0.04, 1.04, 12]} />
-              <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
-            </mesh>
-            <mesh
-              position={[-1.02, deckTopY + 0.96, 0.08]}
-              rotation={[Math.PI / 2, 0, -0.45]}
-              castShadow
-              raycast={() => null}
-            >
-              <cylinderGeometry args={[0.036, 0.036, 0.88, 12]} />
-              <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
-            </mesh>
-
-            {/* Right Zone: Compact 3-Tier OCI Image Cartridge Shelf */}
-            <group position={[1.08, deckTopY, -0.18]}>
-              {[
-                [-0.58, -0.56],
-                [0.58, -0.56],
-                [-0.58, 0.56],
-                [0.58, 0.56],
-              ].map(([px, pz], idx) => (
-                <mesh key={idx} position={[px, 0.56, pz]} castShadow {...interaction}>
-                  <boxGeometry args={[0.085, 1.12, 0.085]} />
-                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
-                </mesh>
-              ))}
-              <RoundedBox
-                args={[1.28, 0.08, 1.24]}
-                radius={0.025}
-                smoothness={2}
-                position={[0, 1.1, 0]}
-                castShadow
-                {...interaction}
-              >
-                <meshPhysicalMaterial
-                  {...anodizedMetalProps(tokens, {
-                    variant: 'base',
-                    highlighted: isHighlighted,
-                    accentColor: storageCat.primary,
-                  })}
-                />
-              </RoundedBox>
-              {COMPACT_CARTRIDGE_YS.map((cy, idx) => (
-                <group key={idx} position={[0, cy, 0]}>
-                  <RoundedBox
-                    args={[1.08, 0.14, 1.04]}
-                    radius={0.03}
-                    smoothness={2}
-                    castShadow
-                    receiveShadow
-                    {...interaction}
-                  >
-                    <meshPhysicalMaterial
-                      {...anodizedMetalProps(tokens, {
-                        variant: idx % 2 === 0 ? 'base' : 'brushed',
-                        highlighted: isHighlighted,
-                        accentColor: storageCat.primary,
-                      })}
-                    />
-                  </RoundedBox>
-                  {/* Gold cartridge pull handle */}
-                  <mesh position={[-0.28, 0, 0.54]} raycast={() => null}>
-                    <boxGeometry args={[0.22, 0.048, 0.042]} />
-                    <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'gold' })} />
-                  </mesh>
-                  {/* OCI digest layer LED */}
-                  <mesh position={[0.18, 0, 0.535]} raycast={() => null}>
-                    <boxGeometry args={[0.42, 0.036, 0.022]} />
-                    <meshStandardMaterial
-                      ref={(el) => {
-                        trayLedRefs.current[idx] = el;
-                      }}
-                      {...accentEmissiveProps(tokens, idx < 2 ? storageCat.primary : ctrlCat.primary, {
-                        active: hot,
-                      })}
-                    />
-                  </mesh>
-                </group>
-              ))}
-            </group>
-
-            {/* Front-Center: Manifest Commit Lock Module + Glowing Emerald LED Dome + Valve */}
-            <group position={[0.22, deckTopY, 0.64]}>
-              <RoundedBox
-                args={[0.88, 0.36, 0.64]}
-                radius={0.04}
-                smoothness={2}
-                position={[0, 0.18, 0]}
-                castShadow
-                receiveShadow
-                {...interaction}
-              >
-                <meshPhysicalMaterial
-                  {...anodizedMetalProps(tokens, {
-                    variant: 'dark',
-                    highlighted: isHighlighted,
-                    accentColor: healthyCol,
-                  })}
-                />
-              </RoundedBox>
-              {/* Machined bezel & glowing green Manifest Commit Lock LED dome */}
-              <group position={[0.16, 0.39, 0]}>
-                <mesh castShadow>
-                  <cylinderGeometry args={[0.19, 0.22, 0.075, 18]} />
-                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
-                </mesh>
-                <mesh position={[0, 0.055, 0]} raycast={() => null}>
-                  <sphereGeometry args={[0.135, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-                  <meshStandardMaterial
-                    ref={commitLedMatRef}
-                    {...accentEmissiveProps(tokens, healthyCol, { active: true })}
-                  />
-                </mesh>
-              </group>
-              {/* Brass intake manifold handwheel */}
-              <group position={[-0.24, 0.42, 0.02]}>
-                <mesh>
-                  <cylinderGeometry args={[0.032, 0.036, 0.1, 10]} />
-                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
-                </mesh>
-                <mesh position={[0, 0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
-                  <torusGeometry args={[0.125, 0.024, 8, 18]} />
-                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'gold' })} />
-                </mesh>
-              </group>
-            </group>
-          </group>
-        );
-      }}
-    </ArchShell>
-  );
-};
-
-/* ============================================================================
- * 2. PoolWarmBufferRack — Open 4-Pillar Skylight Gantry + 4 Bespoke Warm Pod
+ * 1. PoolWarmBufferRack — Open 4-Pillar Skylight Gantry + 4 Bespoke Warm Pod
  *    Cartridges + Sliding Allocation Rails + Recycle Triad + Telemetry Console
- *    Entity: `osb-k8s-pool` (scope="deck4")
+ *    Entity: `osb-k8s-pool` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface PoolWarmBufferRackProps {
   position: Vec3;
@@ -670,6 +41,7 @@ export interface PoolWarmBufferRackProps {
   allocatingActive: boolean;
   tokens: ThemeTokens;
   showLabels: boolean;
+  labelScope?: TagScope | TagScope[];
 }
 
 const RUNTIME_PILL_XS = [-1.42, -0.48, 0.48, 1.42];
@@ -682,6 +54,7 @@ export const PoolWarmBufferRack: React.FC<PoolWarmBufferRackProps> = ({
   allocatingActive,
   tokens,
   showLabels,
+  labelScope = 'L2-OSB',
 }) => {
   const [w, h, d] = size;
   const theme = tokens.mode;
@@ -697,7 +70,7 @@ export const PoolWarmBufferRack: React.FC<PoolWarmBufferRackProps> = ({
   stateRef.current = { scenarioActive, allocatingActive, isDark };
 
   useFrame(({ clock }, rawDelta) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const dt = Math.min(rawDelta, 0.05);
     const { scenarioActive: act, allocatingActive: alloc, isDark: dark } = stateRef.current;
@@ -773,7 +146,7 @@ export const PoolWarmBufferRack: React.FC<PoolWarmBufferRackProps> = ({
       subtitle='bufferMin..Max · PackedSchedule · poolRef:"*"'
       badgeText="秒级分配"
       labelVisible={showLabels}
-      labelScope="deck4"
+      labelScope={labelScope}
       labelOffset={[-0.65, h / 2 + 0.45, 0.75]}
       pinOffset={[0, h / 2 - 0.12, 0]}
       scenarioActive={scenarioActive || allocatingActive}
@@ -1237,9 +610,9 @@ export const PoolWarmBufferRack: React.FC<PoolWarmBufferRackProps> = ({
 };
 
 /* ============================================================================
- * 3. DissectedContainerPodShell — Cutaway Glass Pod Enclosure + Stepped PCB
- *    Amphitheater Floor + Unit 1 Top-Rear InitContainer Overhead Rail
- *    Entity: `container-sandbox-pod` (scope="deck3")
+ * 2. DissectedContainerPodShell — Cutaway/Solid Glass Pod Enclosure + Stepped
+ *    PCB Amphitheater Floor + Unit 1 Top-Rear InitContainer Overhead Rail
+ *    Entity: `container-sandbox-pod` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface DissectedContainerPodShellProps {
   position: Vec3;
@@ -1247,6 +620,8 @@ export interface DissectedContainerPodShellProps {
   scenarioActive: boolean;
   tokens: ThemeTokens;
   showLabels: boolean;
+  mode?: 'solid' | 'cutaway';
+  labelScope?: TagScope | TagScope[];
   children?: React.ReactNode;
 }
 
@@ -1256,12 +631,15 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
   scenarioActive,
   tokens,
   showLabels,
+  mode = 'cutaway',
+  labelScope = 'L2-OSB',
   children,
 }) => {
   const [w, h, d] = size;
   const state = useEntityModelState('container-sandbox-pod', 'vm', scenarioActive);
   const { cat, isSelected, isHighlighted, xrayMode, interaction } = state;
   const isDark = tokens.mode === 'dark';
+  const isSolid = mode === 'solid';
   const pcbTex = useMemo(() => getSilkscreenTexture(tokens.mode, 'pcb-traces'), [tokens.mode]);
 
   const execdPulseRef = useRef<THREE.Mesh>(null);
@@ -1270,7 +648,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
   stateRef.current = { scenarioActive, isHighlighted };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const hot = stateRef.current.scenarioActive || stateRef.current.isHighlighted;
     const spd = hot ? 0.85 : 0.38;
@@ -1425,7 +803,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
         </mesh>
       ))}
 
-      {/* Cutaway Frosted-Glass Enclosure Walls (Rear, Left, Right — Open Front Diorama, Non-Raycast!) */}
+      {/* Cutaway/Solid Architectural Frosted-Glass Enclosure Walls (Non-Raycast so inner chambers stay clickable!) */}
       {/* Rear Glass Wall */}
       <mesh position={[0, colMidY, -cz]} raycast={() => null}>
         <boxGeometry args={[w - 0.34, colH - 0.14, 0.05]} />
@@ -1433,12 +811,28 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
           {...frostedGlassProps(tokens, {
             highlighted: isHighlighted,
             accentColor: cat.primary,
-            opacity: xrayMode ? 0.1 : isDark ? 0.18 : 0.24,
+            opacity: xrayMode
+              ? 0.05
+              : isSolid
+                ? isDark
+                  ? isHighlighted
+                    ? 0.16
+                    : 0.11
+                  : isHighlighted
+                    ? 0.19
+                    : 0.14
+                : isDark
+                  ? isHighlighted
+                    ? 0.085
+                    : 0.045
+                  : isHighlighted
+                    ? 0.115
+                    : 0.065,
           })}
         />
         <Edges color={isHighlighted ? cat.primary : cat.edge} threshold={15} />
       </mesh>
-      {/* Left & Right Cutaway Side Glass Walls */}
+      {/* Left & Right Side Glass Walls */}
       {[-cx, cx].map((sx, idx) => (
         <mesh key={idx} position={[sx, colMidY, 0]} raycast={() => null}>
           <boxGeometry args={[0.05, colH - 0.14, d - 0.34]} />
@@ -1446,12 +840,52 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
             {...frostedGlassProps(tokens, {
               highlighted: isHighlighted,
               accentColor: cat.primary,
-              opacity: xrayMode ? 0.09 : isDark ? 0.16 : 0.22,
+              opacity: xrayMode
+                ? 0.045
+                : isSolid
+                  ? isDark
+                    ? isHighlighted
+                      ? 0.145
+                      : 0.095
+                    : isHighlighted
+                      ? 0.175
+                      : 0.125
+                  : isDark
+                    ? isHighlighted
+                      ? 0.08
+                      : 0.042
+                    : isHighlighted
+                      ? 0.105
+                      : 0.06,
             })}
           />
           <Edges color={isHighlighted ? cat.primary : cat.edge} threshold={15} />
         </mesh>
       ))}
+      {/* Subtle Solid-Mode Front & Skylight Glass Panes (kept mounted via visible to avoid flight hitch; mirrors Fastlet Pod #1 GlassChassis) */}
+      <group visible={isSolid} raycast={() => null}>
+        <mesh position={[0, colMidY, cz]} raycast={() => null}>
+          <boxGeometry args={[w - 0.34, colH - 0.14, 0.04]} />
+          <meshPhysicalMaterial
+            {...frostedGlassProps(tokens, {
+              highlighted: isHighlighted,
+              accentColor: cat.primary,
+              opacity: isDark ? (isHighlighted ? 0.115 : 0.075) : isHighlighted ? 0.145 : 0.1,
+            })}
+          />
+          <Edges color={isHighlighted ? cat.primary : cat.edge} threshold={15} />
+        </mesh>
+        <mesh position={[0, yRoof, 0]} raycast={() => null}>
+          <boxGeometry args={[w - 0.34, 0.04, d - 0.34]} />
+          <meshPhysicalMaterial
+            {...frostedGlassProps(tokens, {
+              highlighted: isHighlighted,
+              accentColor: cat.primary,
+              opacity: isDark ? (isHighlighted ? 0.11 : 0.07) : isHighlighted ? 0.14 : 0.095,
+            })}
+          />
+        </mesh>
+      </group>
 
       {/* ===================== UNIT 1: TOP-REAR INITCONTAINER OVERHEAD RAIL (local [0, 1.68, -2.15]) ===================== */}
       <group position={[0, 1.68, -2.15]}>
@@ -1613,7 +1047,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
       {/* Unmistakable SelectionBeacon for Container Sandbox Pod */}
       <SelectionBeacon size={size} color={cat.primary} active={isSelected} />
 
-      {/* Pod Main SpatialTag (centered cleanly above Pod roof, clear of left OperatorTower and lower-right InitContainer) */}
+      {/* Pod Main SpatialTag (uses passed labelScope so outer shell badge shows at L1 & L2-OSB) */}
       {showLabels && (
         <SpatialTag
           position={[-0.55, h / 2 + 0.72, -d / 2 + 0.45]}
@@ -1621,7 +1055,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
           accentColor={cat.primary}
           highlighted={isHighlighted}
           entityId="container-sandbox-pod"
-          scope="deck3"
+          scope={labelScope}
           zIndex={15}
         >
           <div
@@ -1649,7 +1083,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
         </SpatialTag>
       )}
 
-      {/* Unit 1 Compact SpatialTag: InitContainer Overhead Rail */}
+      {/* Unit 1 Compact SpatialTag: InitContainer Overhead Rail (strictly L2-OSB so L1 stays clean!) */}
       {showLabels && (
         <SpatialTag
           position={[1.55, h / 2 + 0.36, -2.15]}
@@ -1657,7 +1091,7 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
           accentColor={ctrlCat.primary}
           highlighted={isHighlighted}
           entityId="container-sandbox-pod"
-          scope="deck3"
+          scope="L2-OSB"
           zIndex={13}
         >
           <div
@@ -1692,10 +1126,10 @@ export const DissectedContainerPodShell: React.FC<DissectedContainerPodShellProp
 };
 
 /* ============================================================================
- * 4. OsbPodExecdUnit — Unit 2 (Rear-Left Main Container inside Pod)
+ * 3. OsbPodExecdUnit — Unit 2 (Rear-Left Main Container inside Pod)
  *    28° angled terminal screen + glowing emerald PID 1 cylindrical core +
  *    4 color-coded multi-runtime blade LEDs + :44772 gold pin headers
- *    Entity: `guest-execd` (scope="deck3")
+ *    Entity: `guest-execd` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface OsbPodExecdUnitProps {
   position: Vec3;
@@ -1703,6 +1137,7 @@ export interface OsbPodExecdUnitProps {
   scenarioActive: boolean;
   tokens: ThemeTokens;
   showLabels: boolean;
+  labelScope?: TagScope | TagScope[];
 }
 
 const POD_RUNTIME_BLADES: Array<{ x: number; kind: 'jupyter' | 'cmd' | 'pty' | 'bwrap' }> = [
@@ -1720,6 +1155,7 @@ export const OsbPodExecdUnit: React.FC<OsbPodExecdUnitProps> = ({
   scenarioActive,
   tokens,
   showLabels,
+  labelScope = 'L2-OSB',
 }) => {
   const [, h] = size;
   const plinthH = 0.18;
@@ -1736,7 +1172,7 @@ export const OsbPodExecdUnit: React.FC<OsbPodExecdUnitProps> = ({
   stateRef.current = { scenarioActive, isDark };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const { scenarioActive: act, isDark: dark } = stateRef.current;
 
@@ -1773,7 +1209,7 @@ export const OsbPodExecdUnit: React.FC<OsbPodExecdUnitProps> = ({
       subtitle="execd --init · :44772 · Jupyter/PTY/bwrap"
       badgeText="主容器"
       labelVisible={showLabels}
-      labelScope="deck3"
+      labelScope={labelScope}
       compactLabel
       labelOffset={[-0.55, 1.32, -0.15]}
       pinOffset={[0.1, 0.55, 0]}
@@ -1993,11 +1429,11 @@ export const OsbPodExecdUnit: React.FC<OsbPodExecdUnitProps> = ({
 };
 
 /* ============================================================================
- * 5. TaskExecutorUnit — Unit 3 (Rear-Right Pooled Task Executor inside Pod)
+ * 4. TaskExecutorUnit — Unit 3 (Rear-Right Pooled Task Executor inside Pod)
  *    Tall vertical :5758 cylindrical HTTP tower + horizontally spinning 500ms
  *    reconciliation halo ring + twin PreStart/PostStop hook relays +
  *    horizontal mechanical `nsenter` cross-chamber probe arm extending leftward!
- *    Entity: `osb-task-executor` (scope="deck3")
+ *    Entity: `osb-task-executor` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface TaskExecutorUnitProps {
   position: Vec3;
@@ -2006,6 +1442,7 @@ export interface TaskExecutorUnitProps {
   nsenterActive: boolean;
   tokens: ThemeTokens;
   showLabels: boolean;
+  labelScope?: TagScope | TagScope[];
 }
 
 const NSENTER_BEAD_OFFSETS = [0.0, 0.33, 0.67];
@@ -2017,6 +1454,7 @@ export const TaskExecutorUnit: React.FC<TaskExecutorUnitProps> = ({
   nsenterActive,
   tokens,
   showLabels,
+  labelScope = 'L2-OSB',
 }) => {
   const [, h] = size;
   const plinthH = 0.18;
@@ -2031,7 +1469,7 @@ export const TaskExecutorUnit: React.FC<TaskExecutorUnitProps> = ({
   stateRef.current = { scenarioActive, nsenterActive, isDark };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const { scenarioActive: act, nsenterActive: ns, isDark: dark } = stateRef.current;
     const hot = act || ns;
@@ -2080,7 +1518,7 @@ export const TaskExecutorUnit: React.FC<TaskExecutorUnitProps> = ({
       subtitle=":5758 HTTP · 500ms 对账 · nsenter · Hooks"
       badgeText="池化执行"
       labelVisible={showLabels}
-      labelScope="deck3"
+      labelScope={labelScope}
       compactLabel
       labelOffset={[0.62, 1.32, -0.15]}
       pinOffset={[0.18, 0.65, -0.22]}
@@ -2304,7 +1742,7 @@ export const TaskExecutorUnit: React.FC<TaskExecutorUnitProps> = ({
  *    Left: staggered brick/louver firewall grille + ShieldRelief emblem
  *    Center: machined circular steel bank-vault wheel door (SO_PEERCRED + MITM :18081)
  *    Right: ScanFence / Forward :18082 crimson warning beacon tower + rotating radar dome
- *    Entity: `osb-sidecar-egress` (scope="deck3")
+ *    Entity: `osb-sidecar-egress` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface SidecarEgressUnitProps {
   position: Vec3;
@@ -2313,6 +1751,7 @@ export interface SidecarEgressUnitProps {
   egressVerdict?: ContainerEgressVerdict;
   tokens: ThemeTokens;
   showLabels: boolean;
+  labelScope?: TagScope | TagScope[];
 }
 
 const EGRESS_BRICKS: Array<{ x: number; y: number; w: number }> = [
@@ -2339,6 +1778,7 @@ export const SidecarEgressUnit: React.FC<SidecarEgressUnitProps> = ({
   egressVerdict = 'none',
   tokens,
   showLabels,
+  labelScope = 'L2-OSB',
 }) => {
   const [, h] = size;
   const plinthH = 0.16;
@@ -2354,7 +1794,7 @@ export const SidecarEgressUnit: React.FC<SidecarEgressUnitProps> = ({
   stateRef.current = { scenarioActive, egressVerdict, isDark };
 
   useFrame(({ clock }, rawDelta) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const dt = Math.min(rawDelta, 0.05);
     const { scenarioActive: act, egressVerdict: verdict, isDark: dark } = stateRef.current;
@@ -2409,7 +1849,7 @@ export const SidecarEgressUnit: React.FC<SidecarEgressUnitProps> = ({
       subtitle="DNS :15353 · SO_PEERCRED MITM :18081 · ScanFence :18082"
       badgeText="全特性"
       labelVisible={showLabels}
-      labelScope="deck3"
+      labelScope={labelScope}
       compactLabel
       labelOffset={[0, 0.86, 1.28]}
       pinOffset={[0, 0.38, 0.35]}
@@ -2717,14 +2157,14 @@ export const SidecarEgressUnit: React.FC<SidecarEgressUnitProps> = ({
 };
 
 /* ============================================================================
- * 7. K8sSnapshotBay — Recast Node-Pinned Snapshot Toolchain
+ * 6. K8sSnapshotBay — Recast Node-Pinned Snapshot Toolchain
  *    - Bottom `/var/run/containerd/containerd.sock` flange manifold + braided hoses
  *    - Rear `image-committer` pressurized cylindrical commit vessel (8 radial fins,
  *      FIXED 100% horizontal spinning amber commit ring, & vertical stainless push
- *      riser pipe climbing straight up into Right Rear Gantry `OciRegistrySiloDeck`)
+ *      riser pipe exporting toward Plaza C OCI Registry)
  *    - Front-Left `qemu-checkpoint-helper` (QMP SCM_RIGHTS horizontal zstd drum reel)
  *    - Front-Right `vmstate-loader` (cold-restore LatheGeometry conical funnel injector)
- *    Entity: `osb-k8s-snapshot` (scope="deck2")
+ *    Entity: `osb-k8s-snapshot` (default labelScope="L2-OSB")
  * ========================================================================== */
 export interface K8sSnapshotBayProps {
   position: Vec3;
@@ -2733,6 +2173,7 @@ export interface K8sSnapshotBayProps {
   pushingActive: boolean;
   tokens: ThemeTokens;
   showLabels: boolean;
+  labelScope?: TagScope | TagScope[];
 }
 
 const ZSTD_FIN_XS = [-0.46, -0.23, 0.0, 0.23, 0.46];
@@ -2744,6 +2185,7 @@ export const K8sSnapshotBay: React.FC<K8sSnapshotBayProps> = ({
   pushingActive,
   tokens,
   showLabels,
+  labelScope = 'L2-OSB',
 }) => {
   const [w, h, d] = size;
   const plinthH = 0.22;
@@ -2818,7 +2260,7 @@ export const K8sSnapshotBay: React.FC<K8sSnapshotBayProps> = ({
   stateRef.current = { scenarioActive, pushingActive, isDark };
 
   useFrame(({ clock }, rawDelta) => {
-    if (useAppStore.getState().level !== 'L2-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const dt = Math.min(rawDelta, 0.05);
     const { scenarioActive: act, pushingActive: push, isDark: dark } = stateRef.current;
@@ -2871,7 +2313,7 @@ export const K8sSnapshotBay: React.FC<K8sSnapshotBayProps> = ({
       subtitle="image-committer · qemu-v1 · vmstate-loader"
       badgeText="containerd.sock"
       labelVisible={showLabels}
-      labelScope="deck2"
+      labelScope={labelScope}
       labelOffset={[0.65, h / 2 + 0.42, 0.75]}
       pinOffset={[0, h / 2 - 0.12, 0]}
       scenarioActive={scenarioActive || pushingActive}

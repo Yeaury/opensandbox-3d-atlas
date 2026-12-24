@@ -1,5 +1,5 @@
 import type { ScenarioDefinition, ScenarioId } from '../schema/types';
-import { FASTLET_1_WORLD, NODE_A_ORIGIN } from '../schema/spatial';
+import { FASTLET_1_WORLD, NODE_A_ORIGIN, OSB_POD_BAY_WORLD } from '../schema/spatial';
 
 export const SCENARIOS: ScenarioDefinition[] = [
   {
@@ -22,7 +22,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['sdk-clients', 'osb-server'],
         activeFlows: ['sdk-to-osb'],
         focusEntity: 'osb-server',
-        cameraPreset: { position: [-14, 16, 8], target: [-8, 5, -13.5] },
+        cameraPreset: { position: [-11.5, 28.5, 45.5], target: [-11.5, 3.8, -14.8] },
       },
       {
         id: 'cf-2',
@@ -36,7 +36,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-server', 'fsb-fastpath', 'k8s-apiserver'],
         activeFlows: ['osb-to-fastpath', 'fastpath-to-k8s'],
         focusEntity: 'fsb-fastpath',
-        cameraPreset: { position: [8, 17, 10], target: [3, 5, -13] },
+        cameraPreset: { position: [9.5, 26.5, 38.5], target: [8.2, 3.8, -15.5] },
       },
       {
         id: 'cf-3',
@@ -51,8 +51,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeFlows: ['fastpath-to-fastlet'],
         focusEntity: 'fastlet-core',
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] + 8.4, FASTLET_1_WORLD[1] + 5.8, FASTLET_1_WORLD[2] + 11.0],
-          target: [FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]],
+          position: [FASTLET_1_WORLD[0] + 9.0, FASTLET_1_WORLD[1] + 6.4, FASTLET_1_WORLD[2] + 15.8],
+          target: [FASTLET_1_WORLD[0] + 1.8, FASTLET_1_WORLD[1] - 0.45, FASTLET_1_WORLD[2] + 0.2],
         },
       },
       {
@@ -81,7 +81,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['sdk-clients', 'osb-ingress', 'fsb-sandbox-proxy', 'fastlet-proxy', 'guest-execd'],
         activeFlows: ['sdk-to-ingress', 'ingress-to-fastlet'],
         focusEntity: 'osb-ingress',
-        cameraPreset: { position: [-16, 18, 24], target: [-6, 3, -3] },
+        cameraPreset: { position: [3.5, 42.0, 70.5], target: [3.5, 2.0, -6.5] },
       },
     ],
   },
@@ -120,8 +120,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeFlows: ['ublk-to-ublkd', 'ublkd-to-xfs'],
         focusEntity: 'overlaybd-ublkd',
         cameraPreset: {
-          position: [NODE_A_ORIGIN[0] + 10.5, 9.5, NODE_A_ORIGIN[2] + 16.0],
-          target: [NODE_A_ORIGIN[0], 1.8, NODE_A_ORIGIN[2] + 1.4],
+          position: [NODE_A_ORIGIN[0] + 15.3, 16.5, NODE_A_ORIGIN[2] + 27.9],
+          target: [NODE_A_ORIGIN[0] + 4.8, 1.8, NODE_A_ORIGIN[2] + 1.6],
         },
       },
       {
@@ -136,7 +136,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['runtime-agent', 'dart-p2p', 'node-b', 'artifact-registry'],
         activeFlows: ['dart-p2p-link', 'registry-to-node-b'],
         focusEntity: 'dart-p2p',
-        cameraPreset: { position: [0, 18, 30], target: [0, 2.2, 4.0] },
+        cameraPreset: { position: [10.5, 39.5, 71.5], target: [10.0, 2.2, -1.5] },
       },
       {
         id: 'od-4',
@@ -177,8 +177,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         memoryWatermarkPct: 78,
         balloonInflateRatio: 0.18,
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] + 8.0, FASTLET_1_WORLD[1] + 5.2, FASTLET_1_WORLD[2] + 10.6],
-          target: [FASTLET_1_WORLD[0] - 0.4, FASTLET_1_WORLD[1] - 0.1, FASTLET_1_WORLD[2] + 0.3],
+          position: [FASTLET_1_WORLD[0] + 9.2, FASTLET_1_WORLD[1] + 5.8, FASTLET_1_WORLD[2] + 15.6],
+          target: [FASTLET_1_WORLD[0] + 1.9, FASTLET_1_WORLD[1] - 0.45, FASTLET_1_WORLD[2] + 0.35],
         },
       },
       {
@@ -228,8 +228,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         memoryWatermarkPct: 64,
         balloonInflateRatio: 0.08,
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] + 8.4, FASTLET_1_WORLD[1] + 5.8, FASTLET_1_WORLD[2] + 11.0],
-          target: [FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]],
+          position: [FASTLET_1_WORLD[0] + 9.0, FASTLET_1_WORLD[1] + 6.4, FASTLET_1_WORLD[2] + 15.8],
+          target: [FASTLET_1_WORLD[0] + 1.8, FASTLET_1_WORLD[1] - 0.45, FASTLET_1_WORLD[2] + 0.2],
         },
       },
     ],
@@ -269,7 +269,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['node-a', 'artifact-registry', 'fsb-reconcilers', 'k8s-apiserver'],
         activeFlows: ['node-a-to-registry', 'reconciler-to-k8s'],
         focusEntity: 'artifact-registry',
-        cameraPreset: { position: [4, 22, 34], target: [2, 3, -3] },
+        cameraPreset: { position: [11.5, 44.0, 75.0], target: [9.5, 1.8, -4.0] },
       },
       {
         id: 'pr-3',
@@ -283,7 +283,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-server', 'fsb-fastpath', 'artifact-registry', 'node-b'],
         activeFlows: ['osb-to-fastpath', 'fastpath-to-node-b', 'registry-to-node-b'],
         focusEntity: 'fsb-fastpath',
-        cameraPreset: { position: [14, 20, 30], target: [5, 3, -1] },
+        cameraPreset: { position: [17.5, 39.0, 64.0], target: [13.5, 1.8, -5.0] },
       },
     ],
   },
@@ -309,8 +309,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         focusEntity: 'shared-egress',
         egressVerdict: 'allow',
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] + 7.6, FASTLET_1_WORLD[1] + 4.4, FASTLET_1_WORLD[2] + 10.2],
-          target: [FASTLET_1_WORLD[0] - 0.4, FASTLET_1_WORLD[1] - 0.3, FASTLET_1_WORLD[2] + 0.8],
+          position: [FASTLET_1_WORLD[0] + 9.0, FASTLET_1_WORLD[1] + 5.4, FASTLET_1_WORLD[2] + 15.8],
+          target: [FASTLET_1_WORLD[0] + 2.0, FASTLET_1_WORLD[1] - 0.55, FASTLET_1_WORLD[2] + 0.55],
         },
       },
       {
@@ -327,8 +327,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         focusEntity: 'shared-egress',
         egressVerdict: 'deny',
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] - 5.6, FASTLET_1_WORLD[1] + 3.4, FASTLET_1_WORLD[2] + 8.6],
-          target: [FASTLET_1_WORLD[0] - 2.2, FASTLET_1_WORLD[1] - 0.6, FASTLET_1_WORLD[2] + 1.2],
+          position: [FASTLET_1_WORLD[0] - 7.2, FASTLET_1_WORLD[1] + 4.2, FASTLET_1_WORLD[2] + 14.4],
+          target: [FASTLET_1_WORLD[0] - 1.4, FASTLET_1_WORLD[1] - 0.75, FASTLET_1_WORLD[2] + 0.6],
         },
       },
       {
@@ -345,8 +345,8 @@ export const SCENARIOS: ScenarioDefinition[] = [
         focusEntity: 'shared-egress',
         egressVerdict: 'vault-inject',
         cameraPreset: {
-          position: [FASTLET_1_WORLD[0] + 6.4, FASTLET_1_WORLD[1] + 4.4, FASTLET_1_WORLD[2] + 10.4],
-          target: [FASTLET_1_WORLD[0] - 1.0, FASTLET_1_WORLD[1] - 0.3, FASTLET_1_WORLD[2] + 1.0],
+          position: [FASTLET_1_WORLD[0] + 8.2, FASTLET_1_WORLD[1] + 5.2, FASTLET_1_WORLD[2] + 16.0],
+          target: [FASTLET_1_WORLD[0] + 1.8, FASTLET_1_WORLD[1] - 0.55, FASTLET_1_WORLD[2] + 0.65],
         },
       },
     ],
@@ -357,7 +357,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
     subtitle: 'Console/E2B/MCP & Client Pool → Tenant/Vault → Redis/PG → Ingress Wake → NodeAgent OSS',
     badge: 'OSB · 平台',
     summary:
-      '在 L1-OSB 平台总控台完整推演 OpenSandbox 平台级全链路闭环：从外围生态入口与客户端侧 Redis 预热池入栈，经多租户/金库控制面与 PostgreSQL/Redis 状态总线协同，再通过 Ingress Wake-on-Access / RenewIntent 响应流量，最终由 NodeAgent 三源采集流水线归档至 OSS 供 Console 回放。',
+      '在统一架构大园区内完整推演 OpenSandbox 平台级全链路闭环：从西北生态广场（Plaza A）的外围入口与客户端侧 Redis 预热池入栈，横跨通道进入北中平台主广场（Plaza B）协同多租户/金库控制面、PostgreSQL/Redis 状态总线与 Ingress Wake-on-Access / RenewIntent 响应流量，最终由南排 Worker Node A 前置夹层的 NodeAgent 三源采集流水线经高架弧线归档至 OSS 供 Console 回放。',
     steps: [
       {
         id: 'opl-1',
@@ -371,7 +371,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-ecosystem-gateways', 'osb-client-pool', 'osb-tenant-vault-cp'],
         activeFlows: ['l1osb-eco-to-tenant', 'l1osb-pool-to-bus', 'l1osb-pool-to-server'],
         focusEntity: 'osb-ecosystem-gateways',
-        cameraPreset: { position: [-9.2, 10.6, 19.6], target: [-4.6, 0.2, 0.0] },
+        cameraPreset: { position: [-9.5, 24.5, 31.0], target: [-7.8, 4.2, -15.0] },
       },
       {
         id: 'opl-2',
@@ -385,7 +385,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-tenant-vault-cp', 'osb-server', 'osb-state-bus'],
         activeFlows: ['l1osb-tenant-to-server', 'l1osb-server-to-bus'],
         focusEntity: 'osb-server',
-        cameraPreset: { position: [0.4, 11.4, 21.8], target: [0.0, 0.2, -0.2] },
+        cameraPreset: { position: [-2.5, 17.5, 16.5], target: [-3.2, 4.4, -15.0] },
       },
       {
         id: 'opl-3',
@@ -399,7 +399,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-ingress', 'osb-state-bus', 'osb-server'],
         activeFlows: ['l1osb-ingress-to-bus', 'l1osb-server-to-bus'],
         focusEntity: 'osb-state-bus',
-        cameraPreset: { position: [4.2, 10.2, 19.4], target: [2.8, 0.1, 0.4] },
+        cameraPreset: { position: [4.5, 17.0, 15.5], target: [-3.4, 4.4, -14.2] },
       },
       {
         id: 'opl-4',
@@ -413,21 +413,21 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-ingress', 'osb-state-bus', 'osb-server'],
         activeFlows: ['l1osb-ingress-to-server', 'l1osb-ingress-to-bus'],
         focusEntity: 'osb-ingress',
-        cameraPreset: { position: [9.4, 10.6, 19.8], target: [4.6, 0.2, -0.4] },
+        cameraPreset: { position: [-11.5, 16.5, 15.0], target: [-3.8, 4.4, -14.2] },
       },
       {
         id: 'opl-5',
         title: '5. NodeAgent 三源采集流水线与 Console OSS 归档回放',
-        layer: 'L1-OSB',
+        layer: 'L0',
         durationSec: 5.0,
         description:
           'osb-nodeagent 经 source.Mux 并发采集 CRI Logs / eBPF Syscalls（kernelTracer 1 MiB ringbuf）/ VM Console 三路信号，通过 256 MiB 有界 Pipeline 与 bbolt FileCheckpoint 断点续传归档至 OSS Sink，最终供 Developer Console BFF（fetch_archive_logs）检索回放。',
         detail:
-          '单节点公共 NodeAgent 同时覆盖纯 K8s 容器与 FSB Firecracker 微虚拟机，形成从运行时采集、可靠归档到控制台回放的完整可观测闭环（OSEP-0019）。',
+          '单节点公共 NodeAgent 同时覆盖纯 K8s 容器与 FSB Firecracker 微虚拟机，经大世界高架弧线直连西北广场 Console BFF，形成完整可观测闭环（OSEP-0019）。',
         activeEntities: ['osb-nodeagent', 'osb-ecosystem-gateways'],
         activeFlows: ['l1osb-nodeagent-to-eco'],
         focusEntity: 'osb-nodeagent',
-        cameraPreset: { position: [3.2, 12.6, 25.4], target: [0.0, 0.6, 0.2] },
+        cameraPreset: { position: [-7.5, 31.5, 50.5], target: [-6.5, 2.0, -3.5] },
       },
     ],
   },
@@ -437,7 +437,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
     subtitle: 'Docker / K8s Pool PackedSchedule → task-executor nsenter → Ingress RenewIntent → image-committer',
     badge: 'OSB · K8S',
     summary:
-      '系统呈现 OpenSandbox 脱离 Fast-Sandbox 也能独立运转的完整容器架构：从 Server 三路运行时分发（Docker 单机 / 纯 K8s 容器 / FSB）出发，深入 L2-OSB 剖析 K8s Pool 预热池、Pod 内 task-executor (nsenter) 与 execd 协同、Ingress 路由与续期机制，直至节点亲和 image-committer / qemu-v1 快照推送 OCI 仓库。',
+      '在统一架构大园区内顺着真实物理管线呈现 OpenSandbox 脱离 Fast-Sandbox 也能独立运转的完整容器架构：从北中平台主广场（Plaza B）的 Server 三路运行时分发（Zone D Docker 单机 / 纯 K8s 容器 / FSB）出发，飞入南排 Worker Node A 右半 OSB 容器舱剖析 K8s Pool 预热池、Container Pod 内 task-executor (nsenter) 与 execd 协同、Ingress 实时数据面直连，直至节点亲和 image-committer / qemu-v1 快照沿高空导管回推东北广场（Plaza C）OCI 仓库。',
     steps: [
       {
         id: 'op-1',
@@ -451,7 +451,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['sdk-clients', 'osb-server', 'osb-docker-runtime', 'k8s-apiserver'],
         activeFlows: ['sdk-to-osb', 'osb-to-docker', 'osb-to-k8s'],
         focusEntity: 'osb-server',
-        cameraPreset: { position: [-10, 22, 26], target: [-6, 3.5, -9] },
+        cameraPreset: { position: [-5.5, 39.0, 64.5], target: [-5.5, 2.2, -6.0] },
       },
       {
         id: 'op-2',
@@ -465,7 +465,10 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-k8s-operator', 'osb-k8s-pool', 'container-sandbox-pod'],
         activeFlows: ['osb-pool-to-pod'],
         focusEntity: 'osb-k8s-pool',
-        cameraPreset: { position: [-5.4, 9.6, 18.2], target: [-3.2, 0.6, 0] },
+        cameraPreset: {
+          position: [OSB_POD_BAY_WORLD[0] + 8.8, OSB_POD_BAY_WORLD[1] + 7.4, OSB_POD_BAY_WORLD[2] + 16.95],
+          target: [OSB_POD_BAY_WORLD[0] + 1.8, OSB_POD_BAY_WORLD[1] - 0.65, OSB_POD_BAY_WORLD[2] - 0.45],
+        },
       },
       {
         id: 'op-3',
@@ -477,9 +480,12 @@ export const SCENARIOS: ScenarioDefinition[] = [
         detail:
           'BatchSandboxReconciler 每 3s 轮询 POST /setTasks，task-executor 以 500ms 本地对账循环驱动任务并落盘 /var/lib/sandbox/tasks（钩子输出实施 8 KiB 首尾截断保护）。',
         activeEntities: ['container-sandbox-pod', 'osb-task-executor', 'guest-execd', 'osb-sidecar-egress'],
-        activeFlows: ['osb-pool-to-pod', 'osb-task-to-pod', 'osb-pod-to-egress'],
+        activeFlows: ['operator-to-container-pod', 'osb-pool-to-pod', 'osb-task-to-pod', 'osb-pod-to-egress'],
         focusEntity: 'osb-task-executor',
-        cameraPreset: { position: [1.5, 8.8, 17.0], target: [0.0, 0.6, 0] },
+        cameraPreset: {
+          position: [OSB_POD_BAY_WORLD[0] + 4.2, OSB_POD_BAY_WORLD[1] + 6.6, OSB_POD_BAY_WORLD[2] + 15.75],
+          target: [OSB_POD_BAY_WORLD[0] - 0.2, OSB_POD_BAY_WORLD[1] - 0.4, OSB_POD_BAY_WORLD[2] + 0.1],
+        },
       },
       {
         id: 'op-4',
@@ -493,7 +499,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['sdk-clients', 'osb-ingress', 'container-sandbox-pod', 'k8s-apiserver'],
         activeFlows: ['sdk-to-ingress', 'ingress-to-container-pod'],
         focusEntity: 'osb-ingress',
-        cameraPreset: { position: [-14, 18, 24], target: [-6, 3.0, -3] },
+        cameraPreset: { position: [-5.5, 38.0, 62.5], target: [-5.5, 2.2, -5.5] },
       },
       {
         id: 'op-5',
@@ -507,7 +513,10 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['container-sandbox-pod', 'osb-k8s-snapshot', 'artifact-registry'],
         activeFlows: ['osb-pod-to-snap', 'osb-snap-to-registry'],
         focusEntity: 'osb-k8s-snapshot',
-        cameraPreset: { position: [7.5, 9.0, 17.5], target: [4.2, 0.6, 0] },
+        cameraPreset: {
+          position: [OSB_POD_BAY_WORLD[0] - 6.6, OSB_POD_BAY_WORLD[1] + 5.4, OSB_POD_BAY_WORLD[2] + 20.55],
+          target: [OSB_POD_BAY_WORLD[0] + 2.3, OSB_POD_BAY_WORLD[1] - 0.4, OSB_POD_BAY_WORLD[2] + 0.35],
+        },
       },
     ],
   },
@@ -531,7 +540,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['sdk-clients', 'osb-ingress', 'container-sandbox-pod'],
         activeFlows: ['sdk-to-ingress', 'ingress-to-container-pod'],
         focusEntity: 'osb-ingress',
-        cameraPreset: { position: [-14, 18, 24], target: [-6, 3.0, -3] },
+        cameraPreset: { position: [-9.0, 35.5, 58.0], target: [-8.5, 2.2, -5.0] },
       },
       {
         id: 'oe-2',

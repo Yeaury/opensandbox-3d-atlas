@@ -3,21 +3,30 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { CAMERA_PRESETS, FASTLET_1_WORLD, NODE_A_ORIGIN, isWorkbenchLevel } from '../schema/spatial';
+import {
+  CAMERA_PRESETS,
+  FASTLET_1_WORLD,
+  NODE_A_ORIGIN,
+  OSB_PLAZA_CENTER_WORLD,
+  OSB_POD_BAY_WORLD,
+  isWorkbenchLevel,
+} from '../schema/spatial';
 import { useAppStore, type WorldLabelScope } from '../store/useAppStore';
 
-/* Static 3D spatial reference centers for continuous distance-based LOD (zero per-frame allocations) */
+/* Static 3D spatial reference centers for 5-zone continuous campus LOD (zero per-frame allocations) */
+const OSB_PLAZA_CENTER = new THREE.Vector3(...OSB_PLAZA_CENTER_WORLD);
 const NODE_A_CENTER = new THREE.Vector3(NODE_A_ORIGIN[0], 3.0, NODE_A_ORIGIN[2]);
-const FASTLET_1_CENTER = new THREE.Vector3(FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]);
+const FASTLET_1_CENTER = new THREE.Vector3(...FASTLET_1_WORLD);
+const OSB_POD_CENTER = new THREE.Vector3(...OSB_POD_BAY_WORLD);
 
-/* Conceptual zoom depth per view for continuous dive-in / pull-out portal glide */
+/* Conceptual zoom depth per view for directional microscope dive-in / pull-out glide */
 const DEPTH_RANK: Record<string, number> = {
   L0: 0,
+  'L1-OSB': 1,
   L1: 1,
-  'L1-OSB': 1.5,
-  'L2-OSB': 2.5,
-  'L3-OSB': 3.5,
+  'L2-OSB': 2,
   L2: 2,
+  'L3-OSB': 3,
   L3: 3,
 };
 
@@ -95,11 +104,28 @@ export const CameraRig: React.FC = () => {
 
   const computeLodZoneForPose = (pos: THREE.Vector3, look: THREE.Vector3): WorldLabelScope => {
     const distFastlet = pos.distanceTo(FASTLET_1_CENTER);
-    const distNodeA = pos.distanceTo(NODE_A_CENTER);
     const targetFastlet = look.distanceTo(FASTLET_1_CENTER);
+    const distOsbPod = pos.distanceTo(OSB_POD_CENTER);
+    const targetOsbPod = look.distanceTo(OSB_POD_CENTER);
+
+    const hitL2 = distFastlet <= 23.5 && targetFastlet <= 4.0;
+    const hitL2Osb = distOsbPod <= 24.5 && targetOsbPod <= 4.0;
+    if (hitL2 && hitL2Osb) {
+      return targetFastlet <= targetOsbPod ? 'L2' : 'L2-OSB';
+    }
+    if (hitL2) return 'L2';
+    if (hitL2Osb) return 'L2-OSB';
+
+    const distNodeA = pos.distanceTo(NODE_A_CENTER);
     const targetNodeA = look.distanceTo(NODE_A_CENTER);
-    if (distFastlet <= 22.0 && targetFastlet <= 4.6) return 'L2';
-    if (distNodeA <= 36.5 && targetNodeA <= 7.5) return 'L1';
+    if (distNodeA <= 46.0 && targetNodeA <= 8.5) return 'L1';
+
+    const distOsbPlaza = pos.distanceTo(OSB_PLAZA_CENTER);
+    const inOsbPlazaFootprint =
+      look.x >= -28.5 && look.x <= 7.5 && look.z >= -21.5 && look.z <= -7.5;
+    if (distOsbPlaza <= 60.0 && (look.distanceTo(OSB_PLAZA_CENTER) <= 9.5 || inOsbPlazaFootprint)) {
+      return 'L1-OSB';
+    }
     return 'L0';
   };
 
@@ -473,28 +499,69 @@ export const CameraRig: React.FC = () => {
       }
 
       const distFastlet = camera.position.distanceTo(FASTLET_1_CENTER);
-      const distNodeA = camera.position.distanceTo(NODE_A_CENTER);
       const targetFastlet = gazeTarget.distanceTo(FASTLET_1_CENTER);
+      const distOsbPod = camera.position.distanceTo(OSB_POD_CENTER);
+      const targetOsbPod = gazeTarget.distanceTo(OSB_POD_CENTER);
+      const distNodeA = camera.position.distanceTo(NODE_A_CENTER);
       const targetNodeA = gazeTarget.distanceTo(NODE_A_CENTER);
+      const distOsbPlaza = camera.position.distanceTo(OSB_PLAZA_CENTER);
+      const targetOsbPlaza = gazeTarget.distanceTo(OSB_PLAZA_CENTER);
+
+      const inOsbPlazaEnter =
+        distOsbPlaza <= 60.0 &&
+        (targetOsbPlaza <= 9.5 ||
+          (gazeTarget.x >= -28.5 && gazeTarget.x <= 7.5 && gazeTarget.z >= -21.5 && gazeTarget.z <= -7.5));
+      const outOsbPlazaExit =
+        distOsbPlaza > 64.0 ||
+        (targetOsbPlaza > 11.5 &&
+          (gazeTarget.x < -30.5 || gazeTarget.x > 9.5 || gazeTarget.z < -23.0 || gazeTarget.z > -6.0));
+
+      const enterL2 = distFastlet <= 23.5 && targetFastlet <= 4.0;
+      const enterL2Osb = distOsbPod <= 24.5 && targetOsbPod <= 4.0;
+      const enterL1 = distNodeA <= 46.0 && targetNodeA <= 8.5;
 
       const cur = st.cameraLodZone;
       let next: WorldLabelScope = cur;
 
       if (cur === 'L2') {
-        if (distFastlet > 24.5 || targetFastlet > 5.4) {
-          next = distNodeA <= 37.5 && targetNodeA <= 8.2 ? 'L1' : 'L0';
+        if (enterL2Osb && targetOsbPod < targetFastlet - 0.6) {
+          next = 'L2-OSB';
+        } else if (distFastlet > 26.0 || targetFastlet > 4.8) {
+          next = enterL2Osb ? 'L2-OSB' : enterL1 ? 'L1' : inOsbPlazaEnter ? 'L1-OSB' : 'L0';
+        }
+      } else if (cur === 'L2-OSB') {
+        if (enterL2 && targetFastlet < targetOsbPod - 0.6) {
+          next = 'L2';
+        } else if (distOsbPod > 27.0 || targetOsbPod > 4.8) {
+          next = enterL2 ? 'L2' : enterL1 ? 'L1' : inOsbPlazaEnter ? 'L1-OSB' : 'L0';
         }
       } else if (cur === 'L1') {
-        if (distFastlet <= 22.0 && targetFastlet <= 4.6) {
+        if (enterL2 && (!enterL2Osb || targetFastlet <= targetOsbPod)) {
           next = 'L2';
-        } else if (distNodeA > 39.0 || targetNodeA > 8.6) {
+        } else if (enterL2Osb) {
+          next = 'L2-OSB';
+        } else if (distNodeA > 50.0 || targetNodeA > 10.0) {
+          next = inOsbPlazaEnter ? 'L1-OSB' : 'L0';
+        }
+      } else if (cur === 'L1-OSB') {
+        if (enterL2 && (!enterL2Osb || targetFastlet <= targetOsbPod)) {
+          next = 'L2';
+        } else if (enterL2Osb) {
+          next = 'L2-OSB';
+        } else if (enterL1) {
+          next = 'L1';
+        } else if (outOsbPlazaExit) {
           next = 'L0';
         }
       } else {
-        if (distFastlet <= 22.0 && targetFastlet <= 4.6) {
+        if (enterL2 && (!enterL2Osb || targetFastlet <= targetOsbPod)) {
           next = 'L2';
-        } else if (distNodeA <= 36.5 && targetNodeA <= 7.5) {
+        } else if (enterL2Osb) {
+          next = 'L2-OSB';
+        } else if (enterL1) {
           next = 'L1';
+        } else if (inOsbPlazaEnter) {
+          next = 'L1-OSB';
         }
       }
 
@@ -548,7 +615,7 @@ export const CameraRig: React.FC = () => {
       zoomSpeed={1.05}
       rotateSpeed={0.82}
       minDistance={1.8}
-      maxDistance={165}
+      maxDistance={210}
       maxPolarAngle={Math.PI * 0.82}
       mouseButtons={{
         LEFT: handToolActive ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,

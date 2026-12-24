@@ -1,59 +1,90 @@
 import React from 'react';
 import { Edges, RoundedBox } from '@react-three/drei';
-import { L1_NODE_LOCAL_BOXES } from '../schema/spatial';
+import { L1_NODE_LOCAL_BOXES, NODEAGENT_MEZZ_SCALE } from '../schema/spatial';
 import { THEME_TOKENS } from '../theme/tokens';
 import { anodizedMetalProps, frostedGlassProps } from '../theme/materials';
 import { useAppStore } from '../store/useAppStore';
 import { useActiveScenarioVisuals } from '../data/scenarioState';
 import { DataConduit } from '../primitives/DataConduit';
 import {
-  ContainerShipBox,
   CpuKvmChip,
   DartAntennaPod,
   JanitorBin,
-  NodeAgentProbe,
   OverlaybdEngineUnit,
   RuntimeAgentUnit,
-  StandbyFastletPod,
   UblkRingBridge,
   XfsDiskPlatters,
 } from '../models/node';
+import { NodeAgentPipelineRig } from '../models/osb/OsbPlatformModels';
+
+type Vec3 = [number, number, number];
+
+/* Frozen module-level constants (zero per-render array allocations / GPU leaks) */
+const ZERO_POS: Vec3 = [0, 0, 0];
+const NODEAGENT_NATIVE_SIZE: Vec3 = [5.2, 1.8, 3.8];
+const NODEAGENT_LABEL_OFFSET: Vec3 = [0, 1.75, 0];
+
+/* Exposed front hot-swap inspection sled label/pin offsets aligned to Node A 11.4m depth (z_front = +5.7) */
+const KVM_LABEL_OFFSET: Vec3 = [0, 0.34, 9.55];
+const KVM_PIN_OFFSET: Vec3 = [0, -0.02, 8.22];
+const XFS_LABEL_OFFSET: Vec3 = [0, 0.34, 9.65];
+const XFS_PIN_OFFSET: Vec3 = [-0.24, 0.08, 8.28];
+const UBLK_LABEL_OFFSET: Vec3 = [2.3, -0.1, 1.4];
+const UBLK_PIN_OFFSET: Vec3 = [0.85, 0.04, 1.1];
+
+/* Frosted-Glass DaemonSet Mezzanine Tray (top surface = 1.45, spans x ∈ [-8.2, +8.2], z ∈ [+2.2, +4.9]) */
+const MEZZANINE_SIZE: Vec3 = [16.4, 0.14, 2.7];
+const MEZZANINE_POS: Vec3 = [0, 1.38, 3.55];
+const MEZZANINE_PILLARS: Vec3[] = [
+  [-7.8, 0.96, 2.35],
+  [7.8, 0.96, 2.35],
+  [-7.8, 0.96, 4.75],
+  [7.8, 0.96, 4.75],
+];
 
 /* Orthogonal intra-node conduit anchors (zero overlaybd <-> dart link!) */
-const P_UBLK_BUS: [number, number, number] = [4.6, 0.92, -0.3];
-const P_UBLKD_REAR: [number, number, number] = [-2.45, 1.85, 2.02];
-const P_UBLKD_WAYPOINTS: Array<[number, number, number]> = [
-  [4.6, 0.92, 1.35],
-  [-2.45, 0.92, 1.35],
-  [-2.45, 1.85, 1.35],
+const P_UBLK_BUS: Vec3 = [5.8, 0.92, -0.3];
+const P_UBLKD_REAR: Vec3 = [-3.2, 1.85, 2.45];
+const P_UBLKD_WAYPOINTS: Vec3[] = [
+  [5.8, 0.92, 1.78],
+  [-3.2, 0.92, 1.78],
+  [-3.2, 1.85, 1.78],
 ];
 
-const P_UBLKD_TO_XFS_FROM: [number, number, number] = [-2.45, 1.68, 2.02];
-const P_UBLKD_TO_XFS_TO: [number, number, number] = [-0.5, 0.92, 0.0];
-const P_UBLKD_TO_XFS_WP: Array<[number, number, number]> = [
-  [-2.45, 1.12, 1.15],
-  [-0.5, 1.12, 1.15],
+const P_UBLKD_TO_XFS_FROM: Vec3 = [-3.2, 1.68, 2.45];
+const P_UBLKD_TO_XFS_TO: Vec3 = [-0.5, 0.92, -0.1];
+const P_UBLKD_TO_XFS_WP: Vec3[] = [
+  [-3.2, 1.68, 1.62],
+  [-3.2, 1.12, 1.62],
+  [-0.5, 1.12, 1.62],
+  [-0.5, 1.12, -0.1],
 ];
 
-const P_DART_TO_XFS_FROM: [number, number, number] = [0.05, 1.78, 2.02];
-const P_DART_TO_XFS_TO: [number, number, number] = [0.45, 0.92, 0.0];
-const P_DART_TO_XFS_WP: Array<[number, number, number]> = [
-  [0.05, 1.25, 1.15],
-  [0.45, 1.25, 1.15],
+const P_DART_TO_XFS_FROM: Vec3 = [0.0, 1.78, 2.45];
+const P_DART_TO_XFS_TO: Vec3 = [0.45, 0.92, -0.1];
+const P_DART_TO_XFS_WP: Vec3[] = [
+  [0.0, 1.78, 1.92],
+  [0.0, 1.15, 1.92],
+  [0.45, 1.15, 1.92],
+  [0.45, 1.15, -0.1],
 ];
 
-const P_AGENT_TO_FASTLET_FROM: [number, number, number] = [-4.95, 2.2, 2.02];
-const P_AGENT_TO_FASTLET_TO: [number, number, number] = [-4.95, 2.4, 1.48];
+const P_AGENT_TO_FASTLET_FROM: Vec3 = [-6.4, 2.2, 2.45];
+const P_AGENT_TO_FASTLET_TO: Vec3 = [-6.4, 2.35, 1.35];
 
-const P_NODEAGENT_TOP: [number, number, number] = [2.55, 2.55, 2.45];
-const P_CONTAINER_SIDE: [number, number, number] = [4.1, 2.45, 1.62];
-const P_FASTLET_SIDE: [number, number, number] = [1.58, 2.55, 1.48];
+/* OSEP-0019 NodeAgent dual-bay telemetry collection conduits */
+const P_NODEAGENT_TO_POD_FROM: Vec3 = [3.2, 2.42, 2.6];
+const P_NODEAGENT_TO_POD_TO: Vec3 = [2.45, 2.45, 1.05];
+const P_NODEAGENT_TO_POD_WP: Vec3[] = [
+  [3.2, 2.45, 1.88],
+  [2.45, 2.45, 1.88],
+];
 
-const MEZZANINE_PILLARS: Array<[number, number, number]> = [
-  [-6.05, 0.96, 1.9],
-  [6.05, 0.96, 1.9],
-  [-6.05, 0.96, 4.3],
-  [6.05, 0.96, 4.3],
+const P_NODEAGENT_TO_FASTLET_FROM: Vec3 = [2.4, 2.42, 2.6];
+const P_NODEAGENT_TO_FASTLET_TO: Vec3 = [-0.62, 2.45, 1.35];
+const P_NODEAGENT_TO_FASTLET_WP: Vec3[] = [
+  [2.4, 2.45, 1.96],
+  [-0.62, 2.45, 1.96],
 ];
 
 interface L1NodeSceneProps {
@@ -61,11 +92,10 @@ interface L1NodeSceneProps {
 }
 
 /**
- * Mounted inside Node A's local coordinate frame (NODE_A_ORIGIN).
- * v2 Bespoke Industrial Hardware Layer:
- * - CPU KVM silicon package, XFS multi-platter disk array, NVMe/io_uring dual-ring bridge
- * - Supported Frosted-Glass DaemonSet Mezzanine Tray (y = 1.45) hosting 5 bespoke node agents
- * - Contrasting Corrugated ISO Shipping Container Pod vs Open Blade-Rack Fastlet Pods
+ * Mounted inside Worker Node A's local coordinate frame (`NODE_A_ORIGIN`, `[17.6, 6.8, 11.4]`):
+ * - Bottom kernel & storage substrate: CPU KVM chip, XFS multi-platter disk array, ublk io_uring bridge, host net stack
+ * - Grounded Frosted-Glass DaemonSet Mezzanine Tray (y = 1.45) hosting 5 node daemons including uniform-scaled NodeAgentPipelineRig
+ * - Upper symmetrical dual bays passed via `children`: left `<L2FastletScene />` + right `<L2OsbContainerPodScene />`
  */
 export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
   const theme = useAppStore((s) => s.theme);
@@ -73,6 +103,13 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
   const { hasActiveScenario, activeEntities, activeFlows } = useActiveScenarioVisuals();
 
   const dimInactiveConduit = (isActive: boolean) => hasActiveScenario && !isActive;
+  const nodeAgentArchiveActive = activeFlows.has('l1osb-nodeagent-to-eco');
+  const nodeAgentPodTelemetryActive =
+    activeEntities.has('osb-nodeagent') ||
+    activeEntities.has('container-sandbox-pod') ||
+    nodeAgentArchiveActive;
+  const nodeAgentFastletTelemetryActive =
+    activeEntities.has('osb-nodeagent') || nodeAgentArchiveActive;
 
   return (
     <group>
@@ -87,8 +124,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         exposedSled
         labelScope="L1"
         compactLabel
-        labelOffset={[0, 0.36, 9.35]}
-        pinOffset={[0, -0.02, 8.22]}
+        labelOffset={KVM_LABEL_OFFSET}
+        pinOffset={KVM_PIN_OFFSET}
         scenarioActive={activeEntities.has('host-kvm')}
       />
 
@@ -102,8 +139,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         exposedSled
         labelScope="L1"
         compactLabel
-        labelOffset={[0, 0.36, 9.45]}
-        pinOffset={[-0.24, 0.08, 8.28]}
+        labelOffset={XFS_LABEL_OFFSET}
+        pinOffset={XFS_PIN_OFFSET}
         scenarioActive={activeEntities.has('host-xfs-reflink')}
       />
 
@@ -116,8 +153,8 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         subtitle="io_uring Block Devices"
         labelScope="L1"
         compactLabel
-        labelOffset={[2.1, -0.12, 1.4]}
-        pinOffset={[0.85, 0.04, 1.1]}
+        labelOffset={UBLK_LABEL_OFFSET}
+        pinOffset={UBLK_PIN_OFFSET}
         scenarioActive={activeEntities.has('host-ublk-devices')}
       />
 
@@ -137,13 +174,13 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         <Edges color={tokens.categories.network.edge} threshold={20} />
       </RoundedBox>
 
-      {/* V-06: Supported Frosted-Glass DaemonSet Mezzanine Tray (top surface = 1.45, zero floating!) */}
+      {/* Grounded Frosted-Glass DaemonSet Mezzanine Tray (top surface = 1.45, zero floating!) */}
       <group>
         <RoundedBox
-          args={[12.6, 0.14, 2.7]}
+          args={MEZZANINE_SIZE}
           radius={0.04}
           smoothness={2}
-          position={[0, 1.38, 3.1]}
+          position={MEZZANINE_POS}
           receiveShadow
         >
           <meshPhysicalMaterial
@@ -202,17 +239,23 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         scenarioActive={activeEntities.has('dart-p2p')}
       />
 
-      <NodeAgentProbe
-        id="osb-nodeagent"
-        position={L1_NODE_LOCAL_BOXES['osb-nodeagent'].pos}
-        size={L1_NODE_LOCAL_BOXES['osb-nodeagent'].size}
-        category="fastlet"
-        title="OSB NodeAgent"
-        subtitle="CRI · eBPF · vm-console"
-        labelScope="L1"
-        compactLabel
-        scenarioActive={activeEntities.has('osb-nodeagent')}
-      />
+      {/* OSEP-0019 Authoritative Single-Instance NodeAgent (uniform-scaled 3-intake Pipeline + OSS Archive Dish) */}
+      <group position={L1_NODE_LOCAL_BOXES['osb-nodeagent'].pos} scale={NODEAGENT_MEZZ_SCALE}>
+        <NodeAgentPipelineRig
+          id="osb-nodeagent"
+          position={ZERO_POS}
+          size={NODEAGENT_NATIVE_SIZE}
+          category="fastlet"
+          title="OSB NodeAgent"
+          subtitle="CRI · eBPF · VM Console → OSS"
+          badgeText="OSEP-0019"
+          labelScope="L1"
+          labelOffset={NODEAGENT_LABEL_OFFSET}
+          compactLabel
+          scenarioActive={activeEntities.has('osb-nodeagent')}
+          archiveActive={nodeAgentArchiveActive}
+        />
+      </group>
 
       <JanitorBin
         id="node-janitor"
@@ -224,30 +267,6 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         labelScope="L1"
         compactLabel
         scenarioActive={activeEntities.has('node-janitor')}
-      />
-
-      {/* ===================== SECONDARY WORKLOAD PODS (Blade Rack vs Corrugated ISO Container) ===================== */}
-      <StandbyFastletPod
-        id="fastlet-pod-2"
-        position={L1_NODE_LOCAL_BOXES['fastlet-pod-2'].pos}
-        size={L1_NODE_LOCAL_BOXES['fastlet-pod-2'].size}
-        category="fastlet"
-        title="Fastlet Pod #2"
-        subtitle="Warm Standby Pool"
-        labelScope="L1"
-        compactLabel
-      />
-
-      <ContainerShipBox
-        id="container-sandbox-pod"
-        position={L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos}
-        size={L1_NODE_LOCAL_BOXES['container-sandbox-pod'].size}
-        category="vm"
-        title="Container Sandbox Pod"
-        subtitle="BatchSandbox / Kata / Execd-Init"
-        labelScope="L1"
-        compactLabel
-        scenarioActive={activeEntities.has('container-sandbox-pod')}
       />
 
       {/* ===================== INTRA-NODE ORTHOGONAL CONDUITS ===================== */}
@@ -294,31 +313,31 @@ export const L1NodeScene: React.FC<L1NodeSceneProps> = ({ children }) => {
         dimmed={dimInactiveConduit(activeFlows.has('fastpath-to-fastlet'))}
         radius={0.036}
       />
-      {/* OSEP-0019: NodeAgent observes both Container CRI & Firecracker vm-console streams */}
+      {/* OSEP-0019: NodeAgent observes both Right-Bay Container CRI & Left-Bay Firecracker vm-console streams */}
       <DataConduit
-        from={P_NODEAGENT_TOP}
-        to={P_CONTAINER_SIDE}
+        from={P_NODEAGENT_TO_POD_FROM}
+        to={P_NODEAGENT_TO_POD_TO}
+        waypoints={P_NODEAGENT_TO_POD_WP}
         mode="orthogonal"
         category="fastlet"
-        arcHeight={0.25}
-        active={activeEntities.has('osb-nodeagent') || activeEntities.has('container-sandbox-pod')}
-        dimmed={dimInactiveConduit(activeEntities.has('osb-nodeagent') || activeEntities.has('container-sandbox-pod'))}
+        active={nodeAgentPodTelemetryActive}
+        dimmed={dimInactiveConduit(nodeAgentPodTelemetryActive)}
         pulseCount={2}
         radius={0.024}
       />
       <DataConduit
-        from={P_NODEAGENT_TOP}
-        to={P_FASTLET_SIDE}
+        from={P_NODEAGENT_TO_FASTLET_FROM}
+        to={P_NODEAGENT_TO_FASTLET_TO}
+        waypoints={P_NODEAGENT_TO_FASTLET_WP}
         mode="orthogonal"
         category="fastlet"
-        arcHeight={0.25}
-        active={activeEntities.has('osb-nodeagent')}
-        dimmed={dimInactiveConduit(activeEntities.has('osb-nodeagent'))}
+        active={nodeAgentFastletTelemetryActive}
+        dimmed={dimInactiveConduit(nodeAgentFastletTelemetryActive)}
         pulseCount={2}
         radius={0.024}
       />
 
-      {/* Primary Fastlet Pod #1 (L2 detailed scene mounted inside) */}
+      {/* Symmetrical Upper Dual Bays (Left: L2FastletScene, Right: L2OsbContainerPodScene) */}
       {children}
     </group>
   );

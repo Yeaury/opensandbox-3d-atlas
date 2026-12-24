@@ -19,6 +19,7 @@ import {
   getSilkscreenTexture,
 } from '../../theme/materials';
 import { useAppStore } from '../../store/useAppStore';
+import { isWorkbenchLevel } from '../../schema/spatial';
 
 /* ============================================================================
  * Shared Module-Level Constants (Zero Per-Frame Allocations)
@@ -118,7 +119,7 @@ const EcosystemGatewayBody: React.FC<EcosystemGatewayBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, archiveReceiving, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, archiveReceiving: rx, isDark } = animRef.current;
     const t = clock.getElapsedTime();
 
@@ -643,7 +644,7 @@ const ClientPoolBody: React.FC<ClientPoolBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, syncActive, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }, delta) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, syncActive: syn, isDark } = animRef.current;
     const t = clock.getElapsedTime();
 
@@ -1057,7 +1058,7 @@ const OsbServerPlatformBody: React.FC<OsbServerPlatformBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, dispatchActive, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }, delta) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, dispatchActive: disp, isDark } = animRef.current;
     const t = clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
@@ -1486,7 +1487,7 @@ const TenantVaultBody: React.FC<TenantVaultBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }, delta) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, isDark } = animRef.current;
     const t = clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
@@ -1843,7 +1844,7 @@ const StateBusBody: React.FC<StateBusBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, sweeperActive, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, sweeperActive: swp, isDark } = animRef.current;
     const t = clock.getElapsedTime();
 
@@ -2186,7 +2187,7 @@ const IngressDissectedBody: React.FC<IngressDissectedBodyProps> = ({
   animRef.current = { dimmed, isHighlighted, scenarioActive, wakeActive, isDark: tokens.mode === 'dark' };
 
   useFrame(({ clock }) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, wakeActive: wk, isDark } = animRef.current;
     const t = clock.getElapsedTime();
     const hot = act || wk;
@@ -2706,7 +2707,7 @@ const NodeAgentPipelineBody: React.FC<NodeAgentPipelineBodyProps> = ({
   }, [ossDishGeo]);
 
   useFrame(({ clock }, delta) => {
-    if (useAppStore.getState().level !== 'L1-OSB') return;
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const { dimmed: dm, isHighlighted: hi, scenarioActive: act, archiveActive: arc, isDark } = animRef.current;
     const t = clock.getElapsedTime();
     const dt = Math.min(delta, 0.05);
