@@ -1,15 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Box,
   Check,
   ChevronDown,
   Compass,
-  Cpu,
   Crosshair,
   Eye,
   EyeOff,
   FolderTree,
-  Globe,
   Grid2x2,
   Hand,
   Maximize2,
@@ -35,122 +32,107 @@ import {
 import { ALL_ENTITIES } from '../data/registry';
 import { SCENARIOS } from '../data/scenarios';
 
-type NavPillarId = 'overview' | 'osb' | 'fsb';
+type TrackGroupId = 'shared' | 'osb' | 'fsb';
 
-interface SubViewItem {
+interface TrackViewItem {
   id: ZoomLevel;
   keyHint: string;
   label: string;
   tip: string;
 }
 
-interface NavPillarConfig {
-  id: NavPillarId;
-  label: string;
-  defaultLevel: ZoomLevel;
+interface TrackIslandConfig {
+  id: TrackGroupId;
+  caption: string;
   accentLight: string;
   accentDark: string;
   bgLight: string;
   bgDark: string;
   borderLight: string;
   borderDark: string;
-  tip: string;
-  items: SubViewItem[];
+  items: TrackViewItem[];
 }
 
-const NAV_PILLARS: NavPillarConfig[] = [
+const TRACK_ISLANDS: TrackIslandConfig[] = [
   {
-    id: 'overview',
-    label: '集群全景',
-    defaultLevel: 'L0',
+    id: 'shared',
+    caption: '共享世界',
     accentLight: '#0284c7',
     accentDark: '#38bdf8',
     bgLight: 'rgba(2, 132, 199, 0.12)',
     bgDark: 'rgba(56, 189, 248, 0.16)',
     borderLight: 'rgba(2, 132, 199, 0.36)',
-    borderDark: 'rgba(56, 189, 248, 0.42)',
-    tip: '共享大世界：集群三路分发全景与 Worker 宿主机剖面（快捷键 1 / 2）',
+    borderDark: 'rgba(56, 189, 248, 0.44)',
     items: [
       {
         id: 'L0',
         keyHint: '1',
-        label: '集群与三路分发',
+        label: '全景',
         tip: '共享大世界：控制面与 Docker / 纯 K8s / FSB 三路运行时全景（快捷键 1）',
       },
       {
         id: 'L1',
         keyHint: '2',
-        label: '宿主机剖面',
+        label: '宿主机',
         tip: '共享大世界：Worker Node A 裸金属内核、5 DaemonSets 与容器/Fastlet 分叉点（快捷键 2）',
       },
     ],
   },
   {
     id: 'osb',
-    label: 'OpenSandbox',
-    defaultLevel: 'L1-OSB',
+    caption: 'OpenSandbox',
     accentLight: '#0e7490',
     accentDark: '#22d3ee',
     bgLight: 'rgba(14, 116, 144, 0.12)',
     bgDark: 'rgba(34, 211, 238, 0.16)',
     borderLight: 'rgba(14, 116, 144, 0.36)',
-    borderDark: 'rgba(34, 211, 238, 0.42)',
-    tip: 'OpenSandbox 平台与引擎三层纵深剖析（快捷键 3 / 4 / 5）',
+    borderDark: 'rgba(34, 211, 238, 0.44)',
     items: [
       {
         id: 'L1-OSB',
         keyHint: '3',
-        label: '平台与网关',
+        label: '平台',
         tip: 'OSB 纵深 1：生态入口、客户端池、Server 总控、多租户/金库、Redis/PG 总线、Ingress 唤醒与 NodeAgent（快捷键 3）',
       },
       {
         id: 'L2-OSB',
         keyHint: '4',
-        label: 'K8s 容器池',
+        label: '容器池',
         tip: 'OSB 纵深 2：纯 K8s Pool 预热池、透视 Container Pod、task-executor 与节点快照工具链（快捷键 4）',
       },
       {
         id: 'L3-OSB',
         keyHint: '5',
-        label: 'execd × egress 显微',
+        label: '引擎',
         tip: 'OSB 纵深 3：execd 四舱室/加固底座 × Per-Pod Egress 五段安全管线双塔显微（快捷键 5）',
       },
     ],
   },
   {
     id: 'fsb',
-    label: 'Fast Sandbox',
-    defaultLevel: 'L2',
+    caption: 'Fast Sandbox',
     accentLight: '#4f46e5',
     accentDark: '#818cf8',
     bgLight: 'rgba(79, 70, 229, 0.12)',
     bgDark: 'rgba(129, 140, 248, 0.18)',
     borderLight: 'rgba(79, 70, 229, 0.36)',
-    borderDark: 'rgba(129, 140, 248, 0.42)',
-    tip: 'Fast Sandbox 高密度微虚机两层纵深剖析（快捷键 6 / 7）',
+    borderDark: 'rgba(129, 140, 248, 0.44)',
     items: [
       {
         id: 'L2',
         keyHint: '6',
-        label: 'Fastlet 舱室',
+        label: 'Fastlet',
         tip: 'FSB 纵深 1：平滑飞入 Node A 内 Fastlet Pod #1 内部舱室与 24/160 FCVM 阵列（快捷键 6）',
       },
       {
         id: 'L3',
         keyHint: '7',
-        label: 'FCVM & OverlayBD 显微',
+        label: 'FCVM',
         tip: 'FSB 纵深 2：单台 Firecracker MicroVM & OverlayBD / Native S3 四层爆炸台（快捷键 7）',
       },
     ],
   },
 ];
-
-function getActivePillar(level: ZoomLevel, cameraLodZone: WorldLabelScope): NavPillarId {
-  if (level === 'L1-OSB' || level === 'L2-OSB' || level === 'L3-OSB') return 'osb';
-  if (level === 'L3') return 'fsb';
-  if (cameraLodZone === 'L2') return 'fsb';
-  return 'overview';
-}
 
 const WORLD_SCOPE_ITEMS: Array<{ id: WorldLabelScope; title: string; sub: string; color: string }> = [
   { id: 'L0', title: 'L0 控制面与三路后端', sub: 'OSB · Docker 单机 · K8s · FastPath · S3', color: '#38bdf8' },
@@ -189,11 +171,6 @@ const L3_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; co
 export const TopBar: React.FC = () => {
   const [labelMenuOpen, setLabelMenuOpen] = useState(false);
   const labelMenuRef = useRef<HTMLDivElement>(null);
-  const lastSubLevelRef = useRef<Record<NavPillarId, ZoomLevel>>({
-    overview: 'L0',
-    osb: 'L1-OSB',
-    fsb: 'L2',
-  });
 
   const level = useAppStore((s) => s.level);
   const cameraLodZone = useAppStore((s) => s.cameraLodZone);
@@ -201,8 +178,6 @@ export const TopBar: React.FC = () => {
   const zenMode = useAppStore((s) => s.zenMode);
   const leftPanel = useAppStore((s) => s.leftPanel);
   const memoryLabOpen = useAppStore((s) => s.memoryLabOpen);
-  const navMode = useAppStore((s) => s.navMode);
-  const handToolActive = useAppStore((s) => s.handToolActive);
   const labelMode = useAppStore((s) => s.labelMode);
   const labelScopeMode = useAppStore((s) => s.labelScopeMode);
   const worldLabelScopes = useAppStore((s) => s.worldLabelScopes);
@@ -217,8 +192,6 @@ export const TopBar: React.FC = () => {
   const toggleZenMode = useAppStore((s) => s.toggleZenMode);
   const toggleLeftPanel = useAppStore((s) => s.toggleLeftPanel);
   const setMemoryLabOpen = useAppStore((s) => s.setMemoryLabOpen);
-  const toggleNavMode = useAppStore((s) => s.toggleNavMode);
-  const setHandToolActive = useAppStore((s) => s.setHandToolActive);
   const setLabelMode = useAppStore((s) => s.setLabelMode);
   const setLabelScopeMode = useAppStore((s) => s.setLabelScopeMode);
   const setAllLabelScopes = useAppStore((s) => s.setAllLabelScopes);
@@ -250,15 +223,8 @@ export const TopBar: React.FC = () => {
   const effectiveL3 = getEffectiveL3DeckScopes({ labelScopeMode, l3DeckScopes });
 
   const inWorkbench = isWorkbenchLevel(level);
-  const activePillarId = getActivePillar(level, cameraLodZone);
-  const activeSubLevel: ZoomLevel = inWorkbench ? level : cameraLodZone;
-  const activePillar = NAV_PILLARS.find((p) => p.id === activePillarId) ?? NAV_PILLARS[0];
-  lastSubLevelRef.current[activePillarId] = activeSubLevel;
-
+  const activeViewId: ZoomLevel = inWorkbench ? level : cameraLodZone;
   const isDark = theme === 'dark';
-  const activePillarAccent = isDark ? activePillar.accentDark : activePillar.accentLight;
-  const activePillarBg = isDark ? activePillar.bgDark : activePillar.bgLight;
-  const activePillarBorder = isDark ? activePillar.borderDark : activePillar.borderLight;
 
   const workbenchDeckItems =
     level === 'L1-OSB'
@@ -294,26 +260,11 @@ export const TopBar: React.FC = () => {
   })();
 
   const handleBookmarkClick = (target: ZoomLevel) => {
-    if (activeSubLevel === target && level === target) {
+    if (activeViewId === target && level === target) {
       resetCamera();
     } else {
       setLevel(target);
     }
-  };
-
-  const handlePillarClick = (pillar: NavPillarConfig) => {
-    if (pillar.id === activePillarId) {
-      resetCamera();
-    } else {
-      const target = lastSubLevelRef.current[pillar.id] ?? pillar.defaultLevel;
-      setLevel(target);
-    }
-  };
-
-  const renderPillarIcon = (id: NavPillarId) => {
-    if (id === 'overview') return <Globe size={13} />;
-    if (id === 'osb') return <Box size={13} />;
-    return <Cpu size={13} />;
   };
 
   // Zen Mode: 100% unobstructed canvas with a single subtle corner restore pill
@@ -340,188 +291,234 @@ export const TopBar: React.FC = () => {
   }
 
   return (
-    <>
-      <header
+    <header
+      style={{
+        position: 'fixed',
+        top: 10,
+        left: 12,
+        right: 12,
+        zIndex: 40,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        pointerEvents: 'none',
+      }}
+    >
+      {/* Left: Brand + Exploration Drawers */}
+      <div
+        className="hud-glass"
         style={{
-          position: 'fixed',
-          top: 12,
-          left: 12,
-          right: 12,
-          zIndex: 40,
+          pointerEvents: 'auto',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 10,
-          pointerEvents: 'none',
+          gap: 3,
+          padding: '4px 6px',
+          borderRadius: 12,
+          flexShrink: 0,
         }}
       >
-        {/* Left: Compact Brand + On-Demand Drawer Triggers (default collapsed -> 98% canvas!) */}
         <div
-          className="hud-glass"
           style={{
-            pointerEvents: 'auto',
             display: 'flex',
             alignItems: 'center',
-            gap: 3,
-            padding: '4px 6px',
-            borderRadius: 12,
-            flexShrink: 0,
+            gap: 6,
+            padding: '0 6px 0 4px',
+            whiteSpace: 'nowrap',
           }}
         >
-          <div
+          <img
+            src="./favicon.svg?v=2"
+            alt="3D Architecture Atlas"
+            width={18}
+            height={18}
+            style={{ display: 'block', flexShrink: 0, borderRadius: 4 }}
+          />
+          <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.01em' }}>
+            OSB × FSB
+          </span>
+          <span
+            className="mono"
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '0 6px 0 4px',
-              whiteSpace: 'nowrap',
+              fontSize: 9.5,
+              padding: '1px 5px',
+              borderRadius: 5,
+              background: 'var(--accent-soft)',
+              color: 'var(--accent)',
+              border: '1px solid var(--border-strong)',
             }}
           >
-            <img
-              src="./favicon.svg?v=2"
-              alt="3D Architecture Atlas"
-              width={18}
-              height={18}
-              style={{ display: 'block', flexShrink: 0, borderRadius: 4 }}
-            />
-            <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.01em' }}>
-              OSB × FSB
-            </span>
-            <span
-              className="mono"
-              style={{
-                fontSize: 9.5,
-                padding: '1px 5px',
-                borderRadius: 5,
-                background: 'var(--accent-soft)',
-                color: 'var(--accent)',
-                border: '1px solid var(--border-strong)',
-              }}
-            >
-              3D
-            </span>
-          </div>
-
-          <div style={{ width: 1, height: 16, background: 'var(--border-subtle)', marginRight: 2 }} />
-
-          <button
-            type="button"
-            className={`hud-pill ${leftPanel === 'scenarios' || activeScenarioId ? 'active' : ''}`}
-            style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
-            onClick={() => toggleLeftPanel('scenarios')}
-            title={`展开/收起 ${SCENARIOS.length} 大机理推演剧本`}
-          >
-            <Sparkles size={13} />
-            <span>剧本</span>
-          </button>
-
-          <button
-            type="button"
-            className={`hud-pill ${leftPanel === 'atlas' ? 'active' : ''}`}
-            style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
-            onClick={() => toggleLeftPanel('atlas')}
-            title="展开/收起全量组件目录"
-          >
-            <FolderTree size={13} />
-            <span>组件 ({ALL_ENTITIES.length})</span>
-          </button>
-
-          <button
-            type="button"
-            className={`hud-pill ${memoryLabOpen ? 'active' : ''}`}
-            style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
-            onClick={() => setMemoryLabOpen(!memoryLabOpen)}
-            title="展开/收起底部 L1 软内存回收水位滑块"
-          >
-            <Sliders size={13} />
-            <span>水位</span>
-          </button>
+            3D
+          </span>
         </div>
 
-        {/* Center: Clean 3-Pillar Primary Switcher [ 集群全景 | OpenSandbox | Fast Sandbox ] */}
-        <nav
-          className="hud-glass"
-          aria-label="主视角分类导航"
-          style={{
-            pointerEvents: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 3,
-            padding: 4,
-            borderRadius: 12,
-            flexShrink: 0,
-          }}
+        <div style={{ width: 1, height: 16, background: 'var(--border-subtle)', marginRight: 2 }} />
+
+        <button
+          type="button"
+          className={`hud-pill ${leftPanel === 'scenarios' || activeScenarioId ? 'active' : ''}`}
+          style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
+          onClick={() => toggleLeftPanel('scenarios')}
+          title={`展开/收起 ${SCENARIOS.length} 大机理推演剧本`}
         >
-          {NAV_PILLARS.map((pillar) => {
-            const active = pillar.id === activePillarId;
-            const accent = isDark ? pillar.accentDark : pillar.accentLight;
-            const bg = isDark ? pillar.bgDark : pillar.bgLight;
-            const border = isDark ? pillar.borderDark : pillar.borderLight;
-            return (
-              <button
-                key={pillar.id}
-                type="button"
-                onClick={() => handlePillarClick(pillar)}
-                className="hud-pill"
+          <Sparkles size={13} />
+          <span>剧本</span>
+        </button>
+
+        <button
+          type="button"
+          className={`hud-pill ${leftPanel === 'atlas' ? 'active' : ''}`}
+          style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
+          onClick={() => toggleLeftPanel('atlas')}
+          title="展开/收起全量组件目录"
+        >
+          <FolderTree size={13} />
+          <span>组件({ALL_ENTITIES.length})</span>
+        </button>
+
+        <button
+          type="button"
+          className={`hud-pill ${memoryLabOpen ? 'active' : ''}`}
+          style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}
+          onClick={() => setMemoryLabOpen(!memoryLabOpen)}
+          title="展开/收起底部 L1 软内存回收水位滑块"
+        >
+          <Sliders size={13} />
+          <span>水位</span>
+        </button>
+      </div>
+
+      {/* Center: 3 Physically Separated Architectural Track Islands — All 7 views 1-click visible */}
+      <nav
+        aria-label="共享世界与 OpenSandbox / Fast Sandbox 全视图直达导航"
+        style={{
+          pointerEvents: 'auto',
+          display: 'flex',
+          alignItems: 'stretch',
+          gap: 7,
+          flexShrink: 0,
+        }}
+      >
+        {TRACK_ISLANDS.map((island) => {
+          const islandActive = island.items.some((item) => item.id === activeViewId);
+          const accent = isDark ? island.accentDark : island.accentLight;
+          const bg = isDark ? island.bgDark : island.bgLight;
+          const border = isDark ? island.borderDark : island.borderLight;
+          return (
+            <div
+              key={island.id}
+              className="hud-glass"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+                padding: '3px 5px 4px',
+                borderRadius: 11,
+                borderColor: islandActive ? border : 'var(--border-subtle)',
+                transition: 'border-color 160ms ease',
+              }}
+            >
+              {/* Non-interactive micro track header with color indicator & thin hairline */}
+              <div
                 style={{
-                  padding: '5px 11px',
-                  fontSize: 12,
-                  fontWeight: active ? 700 : 550,
-                  whiteSpace: 'nowrap',
-                  background: active ? bg : 'transparent',
-                  borderColor: active ? border : 'transparent',
-                  color: active ? accent : 'var(--text-secondary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '0 4px',
+                  lineHeight: 1,
+                  pointerEvents: 'none',
+                  userSelect: 'none',
                 }}
-                title={pillar.tip}
               >
-                {renderPillarIcon(pillar.id)}
-                <span>{pillar.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+                <span
+                  style={{
+                    width: 5,
+                    height: 5,
+                    borderRadius: '50%',
+                    background: accent,
+                    opacity: islandActive ? 1 : 0.6,
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 9,
+                    fontWeight: islandActive ? 700 : 600,
+                    letterSpacing: '0.04em',
+                    color: islandActive ? accent : 'var(--text-muted)',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {island.caption}
+                </span>
+                <span
+                  style={{
+                    flex: 1,
+                    height: 1,
+                    minWidth: 8,
+                    background: islandActive ? border : 'var(--border-subtle)',
+                    opacity: islandActive ? 0.85 : 0.55,
+                  }}
+                />
+              </div>
 
-        {/* Right: Navigation Mode, Hand Tool, Granular Label Scope Control & Theme Controls */}
-        <div
-          className="hud-glass"
-          style={{
-            pointerEvents: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 3,
-            padding: '4px 6px',
-            borderRadius: 12,
-            flexShrink: 0,
-            position: 'relative',
-          }}
-        >
-        <button
-          type="button"
-          className={`hud-pill ${handToolActive ? 'active' : ''}`}
-          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
-          onClick={() => setHandToolActive(!handToolActive)}
-          title="抓手平移工具（也可直接按住鼠标中键滚轮或按住 Space 任意拖动）"
-        >
-          <Hand size={13} />
-          <span>抓手</span>
-        </button>
+              {/* 1-click view pills inside this track */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                {island.items.map((item) => {
+                  const active = item.id === activeViewId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleBookmarkClick(item.id)}
+                      className="hud-pill"
+                      style={{
+                        padding: '3px 7px',
+                        borderRadius: 7,
+                        fontSize: 11.5,
+                        fontWeight: active ? 680 : 500,
+                        gap: 4,
+                        whiteSpace: 'nowrap',
+                        background: active ? bg : 'transparent',
+                        borderColor: active ? border : 'transparent',
+                        color: active ? accent : 'var(--text-secondary)',
+                      }}
+                      title={item.tip}
+                    >
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          opacity: active ? 0.95 : 0.52,
+                        }}
+                      >
+                        {item.keyHint}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </nav>
 
-        <button
-          type="button"
-          className={`hud-pill ${navMode === 'fly' ? 'active' : ''}`}
-          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
-          onClick={toggleNavMode}
-          title={
-            navMode === 'orbit'
-              ? '当前：轨道模式（左键绕点旋转，中键/右键小手拖，WASD 自由飞）。点击切第一人称漫游'
-              : '当前：第一人称漫游（左键原地环顾四周，中键小手拖，WASD+QE 自由飞行）。点击切回轨道'
-          }
-        >
-          {navMode === 'orbit' ? <Orbit size={13} /> : <Compass size={13} />}
-          <span>{navMode === 'orbit' ? '轨道' : '漫游'}</span>
-        </button>
-
-        <div style={{ width: 1, height: 15, background: 'var(--border-subtle)', margin: '0 1px' }} />
+      {/* Right: Streamlined Display Controls (camera tools moved to bottom-right ViewportControls) */}
+      <div
+        className="hud-glass"
+        style={{
+          pointerEvents: 'auto',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 3,
+          padding: '4px 6px',
+          borderRadius: 12,
+          flexShrink: 0,
+          position: 'relative',
+        }}
+      >
 
         {/* Granular Label Mode & Scope Popover Trigger */}
         <div ref={labelMenuRef} style={{ position: 'relative' }}>
@@ -853,7 +850,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className="hud-pill"
-          style={{ padding: '4px 6px' }}
+          style={{ padding: '5px 7px' }}
           onClick={toggleZenMode}
           title="纯净全屏观展模式：隐藏所有 UI 面板 (H)"
         >
@@ -861,97 +858,25 @@ export const TopBar: React.FC = () => {
         </button>
       </div>
     </header>
-
-      {/* Contextual Floating Sub-Bar directly below Primary Nav (compact 27px capsule) */}
-      <div
-        style={{
-          position: 'fixed',
-          top: 56,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 39,
-          pointerEvents: 'none',
-        }}
-      >
-        <nav
-          className="hud-glass"
-          aria-label={`${activePillar.label} 子视角切换`}
-          style={{
-            pointerEvents: 'auto',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 2,
-            padding: '2.5px 4px',
-            borderRadius: 999,
-            borderColor: activePillarBorder,
-          }}
-        >
-          <span
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: activePillarAccent,
-              marginLeft: 6,
-              marginRight: 4,
-              flexShrink: 0,
-              boxShadow: `0 0 8px ${activePillarAccent}`,
-            }}
-            aria-hidden="true"
-          />
-          {activePillar.items.map((item) => {
-            const active = activeSubLevel === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleBookmarkClick(item.id)}
-                className="hud-pill"
-                style={{
-                  padding: '3px 9px',
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: active ? 680 : 500,
-                  gap: 5,
-                  background: active ? activePillarBg : 'transparent',
-                  borderColor: active ? activePillarBorder : 'transparent',
-                  color: active ? activePillarAccent : 'var(--text-secondary)',
-                }}
-                title={item.tip}
-              >
-                <span
-                  className="mono"
-                  style={{
-                    fontSize: 9.5,
-                    fontWeight: 700,
-                    opacity: active ? 0.95 : 0.55,
-                  }}
-                >
-                  {item.keyHint}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-    </>
   );
 };
 
 /**
  * Unobtrusive bottom controls:
  * - Bottom-left: crisp 1-line mouse/keyboard cheat hint (hidden when scenario bar active)
- * - Bottom-right: compact CAD-style view gizmo (Top / Front / Side / Focus F / Reset R)
+ * - Bottom-right: unified CAD Camera & View Gizmo (Hand / Orbit-Fly | Top / Front / Side | Focus F / Reset R)
  */
 export const ViewportControls: React.FC = () => {
   const zenMode = useAppStore((s) => s.zenMode);
   const level = useAppStore((s) => s.level);
   const cameraLodZone = useAppStore((s) => s.cameraLodZone);
   const navMode = useAppStore((s) => s.navMode);
+  const handToolActive = useAppStore((s) => s.handToolActive);
   const selectedEntityId = useAppStore((s) => s.selectedEntityId);
   const activeScenarioId = useAppStore((s) => s.activeScenarioId);
 
+  const toggleNavMode = useAppStore((s) => s.toggleNavMode);
+  const setHandToolActive = useAppStore((s) => s.setHandToolActive);
   const flyTo = useAppStore((s) => s.flyTo);
   const resetCamera = useAppStore((s) => s.resetCamera);
 
@@ -1019,7 +944,7 @@ export const ViewportControls: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom-right compact CAD View Gizmo */}
+      {/* Bottom-right unified CAD Camera & View Gizmo */}
       <div
         className="hud-glass"
         style={{
@@ -1034,6 +959,31 @@ export const ViewportControls: React.FC = () => {
           borderRadius: 10,
         }}
       >
+        <button
+          type="button"
+          className={`hud-pill ${handToolActive ? 'active' : ''}`}
+          style={{ padding: '4px 7px', fontSize: 11 }}
+          onClick={() => setHandToolActive(!handToolActive)}
+          title="抓手平移工具（也可按住鼠标中键滚轮或 Space 任意拖动）"
+        >
+          <Hand size={12} />
+          <span>抓手</span>
+        </button>
+        <button
+          type="button"
+          className={`hud-pill ${navMode === 'fly' ? 'active' : ''}`}
+          style={{ padding: '4px 7px', fontSize: 11 }}
+          onClick={toggleNavMode}
+          title={
+            navMode === 'orbit'
+              ? '当前：轨道模式（左键绕点旋转，中键/右键小手拖，WASD 自由飞）。点击切第一人称漫游'
+              : '当前：第一人称漫游（左键原地环顾四周，中键小手拖，WASD+QE 自由飞行）。点击切回轨道'
+          }
+        >
+          {navMode === 'orbit' ? <Orbit size={12} /> : <Compass size={12} />}
+          <span>{navMode === 'orbit' ? '轨道' : '漫游'}</span>
+        </button>
+        <div style={{ width: 1, height: 14, background: 'var(--border-subtle)', margin: '0 2px' }} />
         <button
           type="button"
           className="hud-pill"

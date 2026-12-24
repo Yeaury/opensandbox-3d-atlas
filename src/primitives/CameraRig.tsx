@@ -10,6 +10,17 @@ import { useAppStore, type WorldLabelScope } from '../store/useAppStore';
 const NODE_A_CENTER = new THREE.Vector3(NODE_A_ORIGIN[0], 3.0, NODE_A_ORIGIN[2]);
 const FASTLET_1_CENTER = new THREE.Vector3(FASTLET_1_WORLD[0], FASTLET_1_WORLD[1], FASTLET_1_WORLD[2]);
 
+/* Conceptual zoom depth per view for continuous dive-in / pull-out portal glide */
+const DEPTH_RANK: Record<string, number> = {
+  L0: 0,
+  L1: 1,
+  'L1-OSB': 1.5,
+  'L2-OSB': 2.5,
+  'L3-OSB': 3.5,
+  L2: 2,
+  L3: 3,
+};
+
 /**
  * Industry-grade CAD / Blender / Spline / Figma 3D Camera Controller:
  * - Middle Mouse Button (press & drag wheel): Screen-space Hand Pan (`grabbing` cursor, suppresses browser autoscroll)
@@ -48,9 +59,10 @@ export const CameraRig: React.FC = () => {
     targetLook: new THREE.Vector3(...CAMERA_PRESETS.L0.target),
   });
 
-  // Track active stage key so switching between unified world and any independent workbench cuts cleanly
+  // Track active stage & depth so cross-workbench switches glide with directional dive-in / pull-out continuity
   const stageKeyFor = (lv: typeof level): string => (isWorkbenchLevel(lv) ? lv : 'world');
   const prevStageRef = useRef<string>(stageKeyFor(level));
+  const prevLevelRef = useRef<typeof level>(level);
 
   // Active keyboard keys for WASD/QE free flight
   const keysRef = useRef<Set<string>>(new Set());
@@ -95,6 +107,7 @@ export const CameraRig: React.FC = () => {
     destPos: [number, number, number],
     destLook: [number, number, number],
     portalCut: boolean,
+    drillingIn = true,
   ) => {
     const ctrl = controlsRef.current;
     const anim = animRef.current;
@@ -108,13 +121,16 @@ export const CameraRig: React.FC = () => {
     }
 
     if (portalCut) {
-      // Crisp micro-settle cut when entering/exiting independent L3 workbench (no dizzying 50m sweep!)
+      // Smooth directional dive-in (1.18x -> 1.0x) or pull-out (0.87x -> 1.0x) glide across workbenches
+      const startScale = drillingIn ? 1.18 : 0.87;
+      const yBias = drillingIn ? 0.65 : -0.3;
       anim.startLook.copy(anim.targetLook);
       anim.startPos
         .copy(anim.targetPos)
         .sub(anim.targetLook)
-        .multiplyScalar(1.06)
+        .multiplyScalar(startScale)
         .add(anim.targetLook);
+      anim.startPos.y += yBias;
       camera.position.copy(anim.startPos);
       if (ctrl && st.navMode === 'orbit') {
         ctrl.target.copy(anim.startLook);
@@ -124,7 +140,7 @@ export const CameraRig: React.FC = () => {
         camera.lookAt(anim.startLook);
       }
       anim.elapsed = 0;
-      anim.duration = 0.24;
+      anim.duration = 0.38;
       anim.active = true;
       return;
     }
@@ -144,16 +160,18 @@ export const CameraRig: React.FC = () => {
     anim.active = true;
   };
 
-  // Fly to level default camera whenever user manually switches L0/L1/L2/L3
+  // Fly to level default camera whenever user manually switches levels
   // (skipped when an explicit positive cameraGoal was dispatched atomically in the same store transition)
   useEffect(() => {
     const nextStage = stageKeyFor(level);
     const crossedPortal = prevStageRef.current !== nextStage;
     const goal = useAppStore.getState().cameraGoal;
     if (goal && goal.nonce > 0) return;
+    const drillingIn = (DEPTH_RANK[level] ?? 0) >= (DEPTH_RANK[prevLevelRef.current] ?? 0);
     prevStageRef.current = nextStage;
+    prevLevelRef.current = level;
     const preset = CAMERA_PRESETS[level];
-    beginFlight(preset.position, preset.target, crossedPortal);
+    beginFlight(preset.position, preset.target, crossedPortal, drillingIn);
   }, [level]);
 
   // Trigger smooth flight on explicit flyTo / resetCamera / Focus (F) / CAD Top-Front-Side / Scenario jumps
@@ -162,13 +180,15 @@ export const CameraRig: React.FC = () => {
     const st = useAppStore.getState();
     const nextStage = stageKeyFor(st.level);
     const crossedPortal = prevStageRef.current !== nextStage;
+    const drillingIn = (DEPTH_RANK[st.level] ?? 0) >= (DEPTH_RANK[prevLevelRef.current] ?? 0);
     prevStageRef.current = nextStage;
+    prevLevelRef.current = st.level;
 
     if (cameraGoal.nonce < 0) {
       const preset = CAMERA_PRESETS[st.level];
-      beginFlight(preset.position, preset.target, crossedPortal);
+      beginFlight(preset.position, preset.target, crossedPortal, drillingIn);
     } else {
-      beginFlight(cameraGoal.position, cameraGoal.target, crossedPortal);
+      beginFlight(cameraGoal.position, cameraGoal.target, crossedPortal, drillingIn);
     }
   }, [cameraGoal]);
 

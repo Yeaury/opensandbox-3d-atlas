@@ -61,7 +61,7 @@ const POS = {
   snapshotBay: [6.4, 0.22, 0.55] as Vec3,
   snapshotBaySize: [5.2, 3.4, 5.4] as Vec3,
 
-  crownBanner: [0, 4.62, -4.6] as Vec3,
+  crownBanner: [0, 5.05, -4.6] as Vec3,
 };
 
 const CONDUIT = {
