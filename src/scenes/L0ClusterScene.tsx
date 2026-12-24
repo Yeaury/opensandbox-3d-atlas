@@ -41,10 +41,10 @@ const P_OPERATOR = getWorldEntityAnchor('osb-k8s-operator');
 const P_FASTPATH = getWorldEntityAnchor('fsb-fastpath');
 const P_RECONCILERS = getWorldEntityAnchor('fsb-reconcilers');
 const P_REGISTRY = getWorldEntityAnchor('artifact-registry');
-const P_DOCKER_BAY: [number, number, number] = [-18.1, 3.15, -2.2];
+const P_DOCKER_BAY: [number, number, number] = [-16.6, 3.15, -1.8];
 const P_OSB_TO_DOCKER_WP: Array<[number, number, number]> = [
-  [-11.8, 6.2, -9.2],
-  [-16.4, 5.4, -5.2],
+  [-11.4, 6.1, -8.8],
+  [-15.2, 5.2, -4.6],
 ];
 const P_CONTAINER_POD_TOP: [number, number, number] = [
   NODE_A_ORIGIN[0] + L1_NODE_LOCAL_BOXES['container-sandbox-pod'].pos[0],
@@ -230,7 +230,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           size={L0_CONTROL_BOXES['osb-k8s-operator'].size}
           category="control"
           title="OSB K8s Operator"
-          subtitle="BatchSandbox · Pool"
+          subtitle="BatchSandbox · Pool · AgentSandbox"
           labelOffset={[0, 0.78, 1.32]}
           pinOffset={[0, 0.28, 0.25]}
           labelScope="L0"

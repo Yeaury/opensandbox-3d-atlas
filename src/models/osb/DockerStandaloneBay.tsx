@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, RoundedBox } from '@react-three/drei';
 import { ArchShell } from '../../primitives/ArchShell';
 import { SpatialTag } from '../../primitives/SpatialTag';
-import { DOCKER_BAY_ORIGIN } from '../../schema/spatial';
+import { DOCKER_BAY_ORIGIN, isWorkbenchLevel } from '../../schema/spatial';
 import { THEME_TOKENS } from '../../theme/tokens';
 import {
   accentEmissiveProps,
@@ -19,17 +19,32 @@ export interface DockerStandaloneBayProps {
 }
 
 const FOOT_OFFSETS: Array<[number, number]> = [
-  [-2.95, -3.95],
-  [2.95, -3.95],
-  [-2.95, 3.95],
-  [2.95, 3.95],
+  [-2.45, -3.45],
+  [2.45, -3.45],
+  [-2.45, 3.45],
+  [2.45, 3.45],
 ];
 
-const PORT_PIN_XS = [-1.9, -1.27, -0.63, 0, 0.63, 1.27, 1.9];
-const RIB_ZS = [-1.45, -0.85, -0.25, 0.35, 0.95];
+const PORT_PIN_XS = [-1.62, -1.08, -0.54, 0, 0.54, 1.08, 1.62];
+const RIB_ZS = [-1.12, -0.56, 0, 0.56, 1.12];
+const DOOR_ROD_XS = [-0.54, -0.22, 0.22, 0.54];
+const ISO_CORNER_OFFSETS: Array<[number, number, number]> = [
+  [-0.88, -0.48, -1.535],
+  [0.88, -0.48, -1.535],
+  [-0.88, 0.48, -1.535],
+  [0.88, 0.48, -1.535],
+  [-0.88, -0.48, 1.535],
+  [0.88, -0.48, 1.535],
+  [-0.88, 0.48, 1.535],
+  [0.88, 0.48, 1.535],
+];
+
+const BASE_TOP_Y = -0.825 + 0.2; // -0.625
+const NOZZLE_RING_TOP_Y = BASE_TOP_Y + 1.78;
+const NOZZLE_RING_TRAVEL = 0.28;
 
 /**
- * West Standalone Host Platform (`osb-docker-runtime`) at DOCKER_BAY_ORIGIN = [-20.8, 1.5, -2.2].
+ * West Standalone Host Platform (`osb-docker-runtime`) at DOCKER_BAY_ORIGIN = [-19.2, 1.5, -1.8].
  * Clearly communicates that OpenSandbox can run standalone on a single Docker/Podman host
  * (`runtime.type = "docker"`) with ZERO Kubernetes and ZERO FastSandbox required.
  */
@@ -43,23 +58,39 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
 
   const pulseRef = useRef<THREE.Mesh>(null);
   const bridgeMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const nozzleMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const injectRingRef = useRef<THREE.Mesh>(null);
   const activeRef = useRef(scenarioActive);
   activeRef.current = scenarioActive;
+  const darkRef = useRef(isDark);
+  darkRef.current = isDark;
 
   const corrugatedTex = useMemo(() => getSilkscreenTexture(theme, 'corrugated-panel'), [theme]);
 
   useFrame(({ clock }) => {
+    if (isWorkbenchLevel(useAppStore.getState().level)) return;
     const t = clock.getElapsedTime();
     const active = activeRef.current;
+    const dark = darkRef.current;
     if (pulseRef.current) {
       const frac = (t * (active ? 1.4 : 0.55)) % 1;
-      pulseRef.current.position.x = -0.85 + frac * 1.7;
+      pulseRef.current.position.x = -0.55 + frac * 1.1;
     }
     if (bridgeMatRef.current) {
-      const base = isDark ? 0.95 : 0.42;
+      const base = dark ? 0.95 : 0.42;
       bridgeMatRef.current.emissiveIntensity = active
         ? base * 1.65 + Math.sin(t * 4.8) * 0.45
         : base + Math.sin(t * 2.2) * 0.15;
+    }
+    if (nozzleMatRef.current) {
+      const base = dark ? 1.15 : 0.52;
+      nozzleMatRef.current.emissiveIntensity = active
+        ? base * 1.6 + Math.sin(t * 5.6) * 0.45
+        : base + Math.sin(t * 2.6) * 0.18;
+    }
+    if (injectRingRef.current) {
+      const frac = (t * (active ? 1.5 : 0.6)) % 1;
+      injectRingRef.current.position.y = NOZZLE_RING_TOP_Y - frac * NOZZLE_RING_TRAVEL;
     }
   });
 
@@ -71,14 +102,14 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
   return (
     <group position={DOCKER_BAY_ORIGIN}>
       {/* Elevated chamfered West Standalone Host Deck (top surface = local +0.225 -> world y = 1.725) */}
-      <RoundedBox args={[6.6, 0.45, 8.6]} radius={0.08} smoothness={3} receiveShadow>
+      <RoundedBox args={[5.6, 0.45, 7.6]} radius={0.08} smoothness={3} receiveShadow>
         <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
         <Edges color={tokens.materials.chamferEdge} threshold={20} />
       </RoundedBox>
 
       {/* Subtle accent trim bar along east edge facing OpenSandbox Server */}
-      <mesh position={[3.28, 0.04, 0]} raycast={() => null}>
-        <boxGeometry args={[0.06, 0.12, 7.6]} />
+      <mesh position={[2.78, 0.04, 0]} raycast={() => null}>
+        <boxGeometry args={[0.06, 0.12, 6.6]} />
         <meshStandardMaterial
           {...accentEmissiveProps(tokens, fastletCat.primary, { active: scenarioActive })}
         />
@@ -95,7 +126,7 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
       {/* Non-leader section banner above rear north edge of Docker Bay */}
       {showLabels && (
         <SpatialTag
-          position={[0, 3.35, -4.35]}
+          position={[0, 3.35, -3.85]}
           accentColor={fastletCat.primary}
           scope="L0"
           noLeader
@@ -119,24 +150,24 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
       <ArchShell
         id="osb-docker-runtime"
         position={[0, 1.05, 0]}
-        size={[5.4, 1.65, 6.4]}
+        size={[4.8, 1.65, 5.8]}
         category="fastlet"
         title="Docker 单机引擎"
         subtitle="runtime.type=docker · 零 K8s / 零 FSB"
         badgeText="可选单机"
         labelScope="L0"
-        labelOffset={[0, 1.55, 0.4]}
+        labelOffset={[0, 1.68, 0.4]}
         pinOffset={[0, 0.65, 0]}
         scenarioActive={scenarioActive}
         plinthHeight={0.2}
       >
         {({ isHighlighted, xrayMode, interaction }) => {
-          const baseTop = -0.825 + 0.2; // -0.625
+          const baseTop = BASE_TOP_Y;
           return (
             <group>
               {/* Docker Engine daemon manifold slab */}
               <RoundedBox
-                args={[5.0, 0.26, 5.8]}
+                args={[4.4, 0.26, 5.2]}
                 radius={0.04}
                 smoothness={2}
                 position={[0, baseTop + 0.14, 0]}
@@ -155,10 +186,10 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
                 <Edges color={tokens.materials.chamferEdge} threshold={20} />
               </RoundedBox>
 
-              {/* Left container: Main sandbox-<id> corrugated module + green execd :44772 rail */}
-              <group position={[-1.18, baseTop + 0.84, -0.35]}>
+              {/* Left container: Main sandbox-<id> ISO shipping module + 8 corner castings + door-lock rods + /opt/opensandbox hatch */}
+              <group position={[-1.02, baseTop + 0.84, -0.32]}>
                 <RoundedBox
-                  args={[2.15, 1.12, 3.65]}
+                  args={[1.92, 1.12, 3.25]}
                   radius={0.05}
                   smoothness={2}
                   castShadow
@@ -176,25 +207,207 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
                   />
                   <Edges color={vmCat.edge} threshold={18} />
                 </RoundedBox>
+
+                {/* Corrugated steel side ribs on west (-X) wall */}
                 {RIB_ZS.map((rz, idx) => (
-                  <mesh key={idx} position={[-1.08, 0, rz]} raycast={() => null}>
-                    <boxGeometry args={[0.04, 0.92, 0.08]} />
+                  <mesh key={idx} position={[-0.97, 0, rz]} raycast={() => null}>
+                    <boxGeometry args={[0.04, 0.86, 0.075]} />
                     <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
                   </mesh>
                 ))}
-                {/* Top green execd :44772 injection bar (put_archive /opt/opensandbox) */}
-                <mesh position={[0, 0.59, 0]} raycast={() => null}>
-                  <boxGeometry args={[1.65, 0.06, 2.95]} />
+
+                {/* 8 cast-iron ISO shipping container corner castings */}
+                {ISO_CORNER_OFFSETS.map(([cx, cy, cz], idx) => (
+                  <RoundedBox
+                    key={idx}
+                    args={[0.22, 0.22, 0.24]}
+                    radius={0.025}
+                    smoothness={2}
+                    position={[cx, cy, cz]}
+                    castShadow
+                    raycast={() => null}
+                  >
+                    <meshPhysicalMaterial
+                      {...anodizedMetalProps(tokens, {
+                        variant: 'dark',
+                        roughnessOffset: -0.06,
+                      })}
+                    />
+                    <Edges color={tokens.materials.chamferEdge} threshold={20} />
+                  </RoundedBox>
+                ))}
+
+                {/* Front (+Z) cargo double-door center seam + 4 vertical brushed steel door-lock rods */}
+                <mesh position={[0, 0, 1.63]} raycast={() => null}>
+                  <boxGeometry args={[0.025, 0.96, 0.02]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                </mesh>
+                {DOOR_ROD_XS.map((rx, idx) => (
+                  <group key={idx} position={[rx, 0, 1.66]}>
+                    <mesh raycast={() => null}>
+                      <cylinderGeometry args={[0.024, 0.024, 0.96, 8]} />
+                      <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                    </mesh>
+                    {/* Top and bottom cam lock keepers */}
+                    <mesh position={[0, 0.42, -0.005]} raycast={() => null}>
+                      <boxGeometry args={[0.09, 0.07, 0.05]} />
+                      <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                    </mesh>
+                    <mesh position={[0, -0.42, -0.005]} raycast={() => null}>
+                      <boxGeometry args={[0.09, 0.07, 0.05]} />
+                      <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                    </mesh>
+                    {/* Cam lever handle */}
+                    <mesh
+                      position={[rx < 0 ? 0.055 : -0.055, -0.18, 0.025]}
+                      raycast={() => null}
+                    >
+                      <boxGeometry args={[0.13, 0.036, 0.028]} />
+                      <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                    </mesh>
+                  </group>
+                ))}
+
+                {/* Top green execd :44772 rail */}
+                <mesh position={[0, 0.585, 0.06]} raycast={() => null}>
+                  <boxGeometry args={[1.38, 0.05, 2.35]} />
                   <meshStandardMaterial
                     {...accentEmissiveProps(tokens, vmCat.primary, { active: isHighlighted })}
+                  />
+                </mesh>
+
+                {/* Top /opt/opensandbox circular docking hatch for put_archive gantry arm */}
+                <group position={[0, 0.6, -0.62]}>
+                  <mesh raycast={() => null}>
+                    <cylinderGeometry args={[0.26, 0.3, 0.08, 12]} />
+                    <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                  </mesh>
+                  <mesh position={[0, 0.015, 0]} raycast={() => null}>
+                    <cylinderGeometry args={[0.18, 0.18, 0.08, 12]} />
+                    <meshStandardMaterial
+                      {...accentEmissiveProps(tokens, vmCat.primary, { active: true })}
+                    />
+                  </mesh>
+                </group>
+              </group>
+
+              {/* Articulated put_archive binary injection gantry arm rising from rear manifold into /opt/opensandbox hatch */}
+              <group>
+                {/* Rear manifold base flange & machined turret collar seated flush at y = baseTop + 0.27 */}
+                <RoundedBox
+                  args={[0.42, 0.14, 0.42]}
+                  radius={0.025}
+                  smoothness={2}
+                  position={[-1.02, baseTop + 0.34, -2.32]}
+                  castShadow
+                  raycast={() => null}
+                >
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                  <Edges color={tokens.materials.chamferEdge} threshold={20} />
+                </RoundedBox>
+                <mesh position={[-1.02, baseTop + 0.44, -2.32]} raycast={() => null}>
+                  <cylinderGeometry args={[0.16, 0.19, 0.09, 12]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                </mesh>
+
+                {/* Brushed metal upright gantry post + rear hydraulic reinforcement strut */}
+                <mesh position={[-1.02, baseTop + 1.195, -2.32]} castShadow raycast={() => null}>
+                  <cylinderGeometry args={[0.085, 0.105, 1.57, 12]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                </mesh>
+                <mesh position={[-1.02, baseTop + 0.92, -2.44]} raycast={() => null}>
+                  <cylinderGeometry args={[0.032, 0.032, 0.95, 8]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                </mesh>
+
+                {/* Articulated shoulder pivot knuckle */}
+                <mesh
+                  position={[-1.02, baseTop + 1.98, -2.32]}
+                  rotation={[0, 0, Math.PI / 2]}
+                  castShadow
+                  raycast={() => null}
+                >
+                  <cylinderGeometry args={[0.13, 0.13, 0.28, 12]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                </mesh>
+                <mesh
+                  position={[-1.02, baseTop + 1.98, -2.32]}
+                  rotation={[0, 0, Math.PI / 2]}
+                  raycast={() => null}
+                >
+                  <cylinderGeometry args={[0.075, 0.075, 0.31, 12]} />
+                  <meshStandardMaterial
+                    {...accentEmissiveProps(tokens, vmCat.primary, { active: isHighlighted })}
+                  />
+                </mesh>
+
+                {/* Horizontal overhead boom extending forward over /opt/opensandbox hatch */}
+                <RoundedBox
+                  args={[0.18, 0.14, 1.48]}
+                  radius={0.025}
+                  smoothness={2}
+                  position={[-1.02, baseTop + 1.98, -1.63]}
+                  castShadow
+                  raycast={() => null}
+                >
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                  <Edges color={tokens.materials.chamferEdge} threshold={20} />
+                </RoundedBox>
+                {/* Emerald binary payload feed line along boom top */}
+                <mesh
+                  position={[-1.02, baseTop + 2.085, -1.63]}
+                  rotation={[Math.PI / 2, 0, 0]}
+                  raycast={() => null}
+                >
+                  <cylinderGeometry args={[0.028, 0.028, 1.38, 8]} />
+                  <meshStandardMaterial
+                    {...accentEmissiveProps(tokens, vmCat.primary, { active: isHighlighted })}
+                  />
+                </mesh>
+
+                {/* Elbow wrist actuator block over the top hatch */}
+                <RoundedBox
+                  args={[0.26, 0.2, 0.26]}
+                  radius={0.03}
+                  smoothness={2}
+                  position={[-1.02, baseTop + 1.94, -0.94]}
+                  castShadow
+                  raycast={() => null}
+                >
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'dark' })} />
+                  <Edges color={tokens.materials.chamferEdge} threshold={20} />
+                </RoundedBox>
+
+                {/* Downward brushed collar + glowing emerald put_archive injection nozzle */}
+                <mesh position={[-1.02, baseTop + 1.77, -0.94]} raycast={() => null}>
+                  <cylinderGeometry args={[0.11, 0.088, 0.14, 12]} />
+                  <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'brushed' })} />
+                </mesh>
+                <mesh position={[-1.02, baseTop + 1.6, -0.94]} raycast={() => null}>
+                  <cylinderGeometry args={[0.072, 0.125, 0.22, 12]} />
+                  <meshStandardMaterial
+                    ref={nozzleMatRef}
+                    {...accentEmissiveProps(tokens, vmCat.primary, { active: true })}
+                  />
+                </mesh>
+                {/* Animated descending binary stream collar */}
+                <mesh
+                  ref={injectRingRef}
+                  position={[-1.02, NOZZLE_RING_TOP_Y, -0.94]}
+                  rotation={[Math.PI / 2, 0, 0]}
+                  raycast={() => null}
+                >
+                  <torusGeometry args={[0.145, 0.022, 8, 18]} />
+                  <meshStandardMaterial
+                    {...accentEmissiveProps(tokens, vmCat.primary, { active: true })}
                   />
                 </mesh>
               </group>
 
               {/* Right container: Optional per-sandbox sandbox-egress-<id> sidecar */}
-              <group position={[1.22, baseTop + 0.74, -0.35]}>
+              <group position={[1.08, baseTop + 0.74, -0.32]}>
                 <RoundedBox
-                  args={[1.85, 0.92, 3.45]}
+                  args={[1.62, 0.92, 3.05]}
                   radius={0.05}
                   smoothness={2}
                   castShadow
@@ -212,7 +425,7 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
                 </RoundedBox>
                 {/* Internal security shield core */}
                 <mesh position={[0, 0.02, 0]} raycast={() => null}>
-                  <boxGeometry args={[1.25, 0.44, 2.35]} />
+                  <boxGeometry args={[1.08, 0.42, 2.08]} />
                   <meshPhysicalMaterial
                     {...anodizedMetalProps(tokens, {
                       variant: 'dark',
@@ -223,7 +436,7 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
                 </mesh>
                 {/* Top crimson security rail (CAP_NET_ADMIN / DNS+nft) */}
                 <mesh position={[0, 0.49, 0]} raycast={() => null}>
-                  <boxGeometry args={[1.38, 0.06, 2.7]} />
+                  <boxGeometry args={[1.2, 0.06, 2.38]} />
                   <meshStandardMaterial
                     {...accentEmissiveProps(tokens, secCat.primary, { active: isHighlighted })}
                   />
@@ -231,16 +444,16 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
               </group>
 
               {/* Shared netns bridge (network_mode="container:<sidecar_id>") */}
-              <group position={[0.04, baseTop + 0.72, -0.35]}>
+              <group position={[0.105, baseTop + 0.72, -0.32]}>
                 <mesh rotation={[0, 0, Math.PI / 2]} raycast={() => null}>
-                  <cylinderGeometry args={[0.075, 0.075, 1.55, 12]} />
+                  <cylinderGeometry args={[0.07, 0.07, 1.28, 12]} />
                   <meshStandardMaterial
                     ref={bridgeMatRef}
                     {...accentEmissiveProps(tokens, netCat.primary, { active: isHighlighted })}
                   />
                 </mesh>
                 <mesh ref={pulseRef} position={[0, 0, 0]} raycast={() => null}>
-                  <sphereGeometry args={[0.11, 10, 10]} />
+                  <sphereGeometry args={[0.105, 10, 10]} />
                   <meshStandardMaterial
                     {...accentEmissiveProps(tokens, netCat.primary, { active: true })}
                   />
@@ -248,14 +461,14 @@ export const DockerStandaloneBay: React.FC<DockerStandaloneBayProps> = ({
               </group>
 
               {/* Front host-port allocator bus bar ([40000..60000] + :44772/:8080) */}
-              <group position={[0, baseTop + 0.36, 2.15]}>
-                <RoundedBox args={[4.4, 0.24, 0.85]} radius={0.04} smoothness={2} raycast={() => null}>
+              <group position={[0, baseTop + 0.36, 1.88]}>
+                <RoundedBox args={[3.9, 0.24, 0.78]} radius={0.04} smoothness={2} raycast={() => null}>
                   <meshPhysicalMaterial {...anodizedMetalProps(tokens, { variant: 'pcb' })} />
                   <Edges color={tokens.materials.chamferEdge} threshold={20} />
                 </RoundedBox>
                 {PORT_PIN_XS.map((px, idx) => (
                   <mesh key={idx} position={[px, 0.14, 0]} raycast={() => null}>
-                    <boxGeometry args={[0.26, 0.06, 0.38]} />
+                    <boxGeometry args={[0.22, 0.06, 0.34]} />
                     <meshStandardMaterial
                       {...accentEmissiveProps(
                         tokens,

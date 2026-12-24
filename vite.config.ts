@@ -20,6 +20,21 @@ export default defineConfig({
             return 'react-vendor';
           }
           if (id.includes('node_modules/lucide-react/')) return 'lucide-icons';
+          if (id.includes('/src/data/domains/') || id.includes('/src/data/cross-domain-connections.json')) {
+            return 'arch-data';
+          }
+          if (
+            id.includes('/src/primitives/') ||
+            id.includes('/src/theme/') ||
+            id.includes('/src/store/') ||
+            id.includes('/src/schema/')
+          ) {
+            return 'atlas-core';
+          }
+          if (id.includes('/src/models/osb/')) return 'osb-models';
+          if (id.includes('/src/models/microvm/') || id.includes('/src/models/fastlet/')) {
+            return 'fsb-models';
+          }
           return undefined;
         },
       },

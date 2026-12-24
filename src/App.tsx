@@ -10,6 +10,7 @@ import { L0ClusterScene } from './scenes/L0ClusterScene';
 import { L1NodeScene } from './scenes/L1NodeScene';
 import { L2FastletScene } from './scenes/L2FastletScene';
 import { L3MicroVMScene } from './scenes/L3MicroVMScene';
+import { L1OsbPlatformScene } from './scenes/L1OsbPlatformScene';
 import { L2OsbContainerScene } from './scenes/L2OsbContainerScene';
 import { L3OsbEngineScene } from './scenes/L3OsbEngineScene';
 import { TopBar, ViewportControls } from './ui/TopBar';
@@ -21,16 +22,17 @@ import { InspectorDrawer } from './ui/InspectorDrawer';
 const WorldStage: React.FC = () => {
   const level = useAppStore((s) => s.level);
   const inWorld = !isWorkbenchLevel(level);
-  const isL3 = level === 'L3';
+  const isL1Osb = level === 'L1-OSB';
   const isL2Osb = level === 'L2-OSB';
   const isL3Osb = level === 'L3-OSB';
+  const isL3 = level === 'L3';
 
   return (
     <>
       <SceneLighting />
       <CameraRig />
       <SpatialTagProjector />
-      {/* Keep all 4 stages GPU-resident & park hidden stages far off-axis for zero ghost raycasts & <16ms switching */}
+      {/* Keep all 5 stages GPU-resident & park hidden stages far off-axis for zero ghost raycasts & <16ms switching */}
       <group visible={inWorld} position={[0, inWorld ? 0 : -5000, 0]}>
         <L0ClusterScene>
           <L1NodeScene>
@@ -38,14 +40,17 @@ const WorldStage: React.FC = () => {
           </L1NodeScene>
         </L0ClusterScene>
       </group>
-      <group visible={isL3} position={[0, isL3 ? 0 : -5000, 0]}>
-        <L3MicroVMScene />
+      <group visible={isL1Osb} position={[0, isL1Osb ? 0 : -5000, 0]}>
+        <L1OsbPlatformScene />
       </group>
       <group visible={isL2Osb} position={[0, isL2Osb ? 0 : -5000, 0]}>
         <L2OsbContainerScene />
       </group>
       <group visible={isL3Osb} position={[0, isL3Osb ? 0 : -5000, 0]}>
         <L3OsbEngineScene />
+      </group>
+      <group visible={isL3} position={[0, isL3 ? 0 : -5000, 0]}>
+        <L3MicroVMScene />
       </group>
     </>
   );
@@ -59,9 +64,9 @@ export const App: React.FC = () => {
     applyThemeCssVars(theme);
   }, [theme]);
 
-  // Ergonomic keyboard shortcuts:
-  // 1-4: L0-L3 manual level switch | F: focus pivot on selected entity | H: Zen mode
-  // T: toggle Dark/Light theme | R: reset camera | Esc: close panels or exit Zen mode
+  // Ergonomic keyboard shortcuts (1-7 strictly aligned with TopBar visual order):
+  // 1: L0 | 2: L1 | 3: L1-OSB | 4: L2-OSB | 5: L3-OSB | 6: L2 Fastlet | 7: L3 FCVM
+  // F: focus pivot on selected entity | H: Zen mode | T: Dark/Light | L: labels | R: reset | Esc: close
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -70,10 +75,11 @@ export const App: React.FC = () => {
       const store = useAppStore.getState();
       if (e.key === '1') store.setLevel('L0');
       else if (e.key === '2') store.setLevel('L1');
-      else if (e.key === '3') store.setLevel('L2');
-      else if (e.key === '4') store.setLevel('L3');
-      else if (e.key === '5') store.setLevel('L2-OSB');
-      else if (e.key === '6') store.setLevel('L3-OSB');
+      else if (e.key === '3') store.setLevel('L1-OSB');
+      else if (e.key === '4') store.setLevel('L2-OSB');
+      else if (e.key === '5') store.setLevel('L3-OSB');
+      else if (e.key === '6') store.setLevel('L2');
+      else if (e.key === '7') store.setLevel('L3');
       else if (e.key === 't' || e.key === 'T') store.toggleTheme();
       else if (e.key === 'l' || e.key === 'L') store.cycleLabelMode();
       else if (e.key === 'r' || e.key === 'R') store.resetCamera();

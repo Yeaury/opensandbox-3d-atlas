@@ -78,7 +78,7 @@ export const SceneLighting: React.FC = () => {
         {/* Gentle front-low bounce so dark anodized front bezels retain readable chamfer crevices */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 0.7 : 0.55}
+          intensity={isDark ? 1.0 : 0.55}
           position={[0, 3, 24]}
           rotation={[0, Math.PI, 0]}
           scale={[26, 8, 1]}
@@ -129,7 +129,15 @@ export const SceneLighting: React.FC = () => {
 
       {/* Precision architectural blueprint grid */}
       <Grid
-        position={[0, level === 'L3' || level === 'L3-OSB' ? -4.55 : level === 'L2-OSB' ? -1.78 : -0.05, 0]}
+        position={[
+          0,
+          level === 'L3' || level === 'L3-OSB'
+            ? -4.55
+            : level === 'L1-OSB' || level === 'L2-OSB'
+              ? -1.78
+              : -0.05,
+          0,
+        ]}
         args={[90, 90]}
         cellSize={1.5}
         cellThickness={0.55}

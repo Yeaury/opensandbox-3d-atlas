@@ -268,7 +268,7 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
       labelBorder: 'rgba(51, 65, 85, 0.22)',
       labelText: '#0f172a',
       labelSubtext: '#475569',
-      wireBase: '#94a3b8',
+      wireBase: '#64748b',
     },
     categories: {
       control: {

@@ -357,9 +357,21 @@
         },
         {
           "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/signature/ingress_access.go",
+          "symbol": "CheckIngressSecureAccess",
+          "note": "OSEP-0011 入口访问安全签名边界校验器"
+        },
+        {
+          "repo": "OpenSandbox",
           "path": "components/ingress/pkg/wake/wake.go",
-          "symbol": "Waker / Wake / acquireFlight",
-          "note": "OSEP-0024 并发合并飞行唤醒、CR 策略准入与停靠重试状态机"
+          "symbol": "Config / Lifecycle / Waker / Wake / acquireFlight",
+          "note": "OSEP-0024 并发合并飞行唤醒配置、生命周期与停靠重试状态机"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/ingress/pkg/wake/flight.go",
+          "symbol": "flightKey / flight",
+          "note": "同沙箱并发唤醒 single-flight 飞行请求合并表与等待通道"
         },
         {
           "repo": "OpenSandbox",
@@ -476,10 +488,10 @@
     {
       "id": "osb-k8s-operator",
       "title": "OpenSandbox K8s Operator",
-      "subtitle": "BatchSandbox, Warm Pool & Snapshot Controllers",
+      "subtitle": "BatchSandbox · Pool · AgentSandbox (OSEP-0002) · gVisor/Kata",
       "layer": "L0",
       "category": "control",
-      "summary": "Kubernetes 容器沙箱编排控制器，由 BatchSandboxReconciler、PoolReconciler 与 SandboxSnapshotReconciler 三个核心 Reconciler 及进程内高并发暖池分配器构成。负责副本扩缩容、预热池借还与滚动升级、Spec 驱动的容器快照暂停/恢复及 Pod 内批量任务调度。",
+      "summary": "Kubernetes 容器沙箱编排控制器，由 BatchSandboxReconciler、PoolReconciler 与 SandboxSnapshotReconciler 三个核心 Reconciler 及进程内高并发暖池分配器构成，并与 Server 侧可选 AgentSandbox (OSEP-0002) 及 gVisor / Kata (OSEP-0004) 安全运行时协同。负责副本扩缩容、预热池借还与滚动升级、Spec 驱动的容器快照暂停/恢复及 Pod 内批量任务调度。",
       "mechanisms": [
         "BatchSandbox 双模式编排（BatchSandboxReconciler）：支持独立模板（PodTemplate）与暖池借用（poolRef，含 \"*\" 借由 ProfileStore 自动选池）两种模式；支持 ShardPatches 策略合并补丁、pod-label-overrides 同步、基于热加载 feature-flags ConfigMap 的卡死 Pod 恢复、UID+RV 乐观锁过期删除及 BatchSandboxPhase 状态机（Pending/Succeed/Pausing/Paused/Resuming/Failed/Completed）",
         "进程内暖池分配器（defaultAllocator + inMemoryAllocationStore）：启动期从全量 BatchSandbox alloc-status/alloc-released 注解一次性重建 pod->sandbox 映射（失败即 fatal 退出防止脑裂）；采用 PackedSchedule 算法与池级细粒度 RWMutex，支持注解写失败回滚及基于无缓存 APIReader 的乐观锁释放与 finalizerPoolAllocation 清理",
@@ -787,7 +799,7 @@
       "subtitle": "4-Chamber In-Sandbox Engine (:44772 · Jupyter/PTY/VFS · --init)",
       "layer": "L3",
       "category": "dataplane",
-      "summary": "运行在每个容器沙箱（Docker / K8s）或 Firecracker 微虚拟机内部的四舱室数据面执行守护进程（默认端口 44772）。上层提供 Gin API 网关与 3 级 Token 鉴权、中层调度 Jupyter/Command/Bash/PTY/Bubblewrap 多运行时与 vfs.FS/inotify 监听、底层集成 1s 资源采样与 5s OOM 侦测，并通过 --init 托管容器 PID 1 及对接 osb-execd-isolation 加固层。",
+      "summary": "运行在每个容器沙箱（Docker / K8s）或 Firecracker 微虚拟机内部的四舱室数据面执行守护进程（默认端口 44772）。上层提供 Gin API 网关与 3 级 Token 鉴权、中层调度 Jupyter/Command/Bash/PTY/Bubblewrap 多运行时与 vfs.FS/inotify 监听、底层集成 1s 资源采样与 5s OOM 侦测，并在容器路径下通过 --init 承担 PID 1 托管及对接 osb-execd-isolation 加固层（Firecracker VM 路径 PID 1 为 /usr/local/sbin/sandbox-init）。",
       "mechanisms": [
         "一舱 · HTTP 控制面、3 级鉴权与 CA 信任同步（pkg/web/router.go & pkg/cabundle）：Gin :44772 暴露无鉴权 /ping、/ready，其余路由经 runtimeInitGate（--runtime-init 未绑定前返 503，直至 POST /internal/init 原子切换 RuntimeBinding）与 3 级 Token 鉴权（accessToken / initAuth / 健康探针免鉴权）；内置 /proxy/:port/* 单端口反代与 cabundle.Manager 运行期 CA 证书库同步",
         "二舱 · 多运行时执行刀片（pkg/runtime）：支持 Jupyter HTTP REST + WebSocket v5.3 有状态代码内核（/code、/code/contexts）、Command 独立进程组（PGID）前后台执行与游标尾随、Bash Session 持久会话包装、单持有者多旁观者 WebSocket PTY（内置 1 MiB replayBuffer 断线回放）、SQL 及 Bubblewrap（bwrap）隔离会话",
@@ -965,8 +977,8 @@
         {
           "repo": "OpenSandbox",
           "path": "components/nodeagent/pkg/state/state.go",
-          "symbol": "DB / Open",
-          "note": "基于 bbolt 的断点续传、缺口记录与 Sink 终态意图存储引擎"
+          "symbol": "FileCheckpoint / DB / Open",
+          "note": "基于 bbolt 的 FileCheckpoint 断点续传、缺口记录与 Sink 终态意图存储引擎"
         },
         {
           "repo": "OpenSandbox",
@@ -979,6 +991,12 @@
           "path": "components/nodeagent/pkg/source/containerlogs/source.go",
           "symbol": "containerLogSource",
           "note": "CRI /var/log/pods 容器日志轮转追踪与指纹断点采集源"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/nodeagent/pkg/source/syscalls/source.go",
+          "symbol": "kernelTracer / syscallRecord",
+          "note": "用户态 eBPF kernelTracer 生命周期、cgroup inode 过滤与 syscallRecord 解码器"
         },
         {
           "repo": "OpenSandbox",
@@ -1595,6 +1613,326 @@
         "OSEP-0018: execd as Sandbox Init",
         "OSEP-0031: In-Sandbox Process QoS and Saturation Diagnostics"
       ]
+    },
+    {
+      "id": "osb-state-bus",
+      "title": "OSB 状态总线与持久化层",
+      "subtitle": "Redis (Activity / RenewIntent / IdlePause) · PostgreSQL (History / Templates / Snapshots)",
+      "layer": "L1-OSB",
+      "category": "storage",
+      "summary": "OpenSandbox 平台级状态协同总线与持久化底座：由高速 Redis 承载 Ingress 5s 写合并活跃时间戳、60s 节流续期意图队列、IdlePauseSweeper 分布式锁及客户端暖池状态；由 PostgreSQL（及可选 SQLite）持久化沙箱生命周期审计历史、FastSandbox 模板目录与快照元数据仓库。",
+      "mechanisms": [
+        "空闲自动暂停清扫与决策引擎（OSEP-0024，idle_pause/sweeper.py & decision.py）：start_idle_pause_sweeper 启动多副本 IdlePauseSweeper，通过分布式锁与分片 Redis MGET 读取活跃时间戳，由 evaluate_idle 输出结构化 IdleVerdict 判定超时并触发幂等 PauseSandbox",
+        "访问续期意图统一消费（OSEP-0009，renew_intent/consumer.py & controller.py）：start_renew_intent_consumer 拉起 RenewIntentConsumer 合并消费 Redis opensandbox:renew:intent 列表与进程内代理意图，交由 AccessRenewController 按沙箱加锁节流延长到期时间",
+        "PostgreSQL 生命周期历史仓库（OSEP-0029，repositories/lifecycle_history/postgresql.py）：PostgreSQLLifecycleHistoryRepository 持久化沙箱创建、暂停、恢复、续期与销毁审计事件流，为运维排障与平台分析提供权威时间线",
+        "模板与快照持久化仓库（repositories/templates/postgresql.py & snapshots/postgresql.py）：PostgreSQLFastSandboxTemplateRepository 与 PostgreSQLSnapshotRepository 分别落盘 FSB 模板版本元信息与跨后端快照索引（含父子血缘、格式与租户隔离约束）"
+      ],
+      "metrics": [
+        {
+          "label": "Redis 状态协同主题",
+          "value": "Activity (5s coalesce) · RenewIntent (60s) · IdlePause Lock"
+        },
+        {
+          "label": "IdlePause 扫描周期与批量",
+          "value": "15s sweep · MGET 500 sandboxes/chunk"
+        },
+        {
+          "label": "PostgreSQL 三大持久化库",
+          "value": "LifecycleHistory · FastSandboxTemplates · Snapshots"
+        },
+        {
+          "label": "历史审计库连接池治理",
+          "value": "max pool size 5 (fail-open / non-blocking)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/idle_pause/sweeper.py",
+          "symbol": "IdlePauseSweeper / start_idle_pause_sweeper",
+          "note": "OSEP-0024 分布式锁保护的空闲暂停清扫器与跨命名空间公平调度"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/idle_pause/decision.py",
+          "symbol": "IdleVerdict / evaluate_idle",
+          "note": "综合策略注解、活跃时间戳与宽限期的纯函数空闲暂停决策模型"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/renew_intent/consumer.py",
+          "symbol": "RenewIntentConsumer / start_renew_intent_consumer",
+          "note": "OSEP-0009 Redis BRPOP 续期意图消费者与生命周期启停钩子"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/integrations/renew_intent/controller.py",
+          "symbol": "AccessRenewController",
+          "note": "访问自动续期控制器：执行到期窗口校验、节流与后端续期调用"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/repositories/lifecycle_history/postgresql.py",
+          "symbol": "PostgreSQLLifecycleHistoryRepository",
+          "note": "OSEP-0029 PostgreSQL 沙箱生命周期审计历史持久层"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/repositories/templates/postgresql.py",
+          "symbol": "PostgreSQLFastSandboxTemplateRepository",
+          "note": "PostgreSQL FastSandbox 黄金模板与修订版本元数据仓库"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/repositories/snapshots/postgresql.py",
+          "symbol": "PostgreSQLSnapshotRepository",
+          "note": "PostgreSQL 跨后端容器与微虚机快照索引持久化仓库"
+        }
+      ],
+      "proposals": [
+        "OSEP-0009: Auto-Renew Sandbox on Ingress Access",
+        "OSEP-0024: Auto-Pause and Wake-on-Access for Fast Sandbox",
+        "OSEP-0029: Optional PostgreSQL Sandbox Lifecycle History"
+      ]
+    },
+    {
+      "id": "osb-client-pool",
+      "title": "客户端侧异步沙箱预热池",
+      "subtitle": "Client-Side Pool (Go / Python / TS / Kotlin) · Redis TryTakeIdle",
+      "layer": "L1-OSB",
+      "category": "control",
+      "summary": "运行在应用与 Agent 客户端侧的分布式异步沙箱预热池（OSEP-0005 / OSEP-0021），区别于 K8s 集群内 Pool CRD：由多语言 SDK 自主维护暖机水位并基于共享 Redis 状态存储（TryTakeIdle 原子认领）跨多客户端实例分摊热池，在高并发 Agent 调用下彻底消除创建等待。",
+      "mechanisms": [
+        "多语言 SDK 统一暖池抽象（Go / Python / TS / Kotlin）：Go 提供 SandboxPool / DefaultSandboxPool，Python 提供全异步 SandboxPoolAsync，JS/TS 导出 ./pool-redis、Kotlin/Java 提供 :sandbox-pool-redis，业务侧 Acquire 即拿即用并在后台异步补池",
+        "共享 Redis 原子认领状态库（poolredis/store.go & async_redis_pool_store.py）：RedisPoolStateStore::TryTakeIdle 与 AsyncRedisPoolStateStore 通过 Redis 原子脚本维护全局空闲/借出/补充水位，支持多副本 Agent 服务共享同一暖池而零冲突认领",
+        "异步扩缩容与健康巡检（OSEP-0021）：后台协程并发调用 OpenSandbox Server 预创建沙箱、周期探活剔除不健康实例，并在低谷期自动回收超出空闲上限的冗余沙箱以控制成本",
+        "与 K8s Pool CRD 清晰分工：K8s Pool 在集群侧预热裸 Pod，Client-Side Pool 在应用侧预热已就绪的完整逻辑沙箱（可叠加 Docker、K8s 容器或 FSB 任意后端）"
+      ],
+      "metrics": [
+        {
+          "label": "跨语言客户端池覆盖",
+          "value": "Go · Python (Async) · TypeScript · Kotlin/Java"
+        },
+        {
+          "label": "分布式协调存储",
+          "value": "Redis Atomic Store (TryTakeIdle)"
+        },
+        {
+          "label": "适用后端范围",
+          "value": "后端无关（Docker / 纯 K8s 容器 / FSB 均可用）"
+        },
+        {
+          "label": "核心演进提案",
+          "value": "OSEP-0005 & OSEP-0021 (Async Warmup)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/go/pool.go",
+          "symbol": "SandboxPool / DefaultSandboxPool",
+          "note": "Go SDK 客户端侧预热池核心接口与默认异步补池/回收实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/go/poolredis/store.go",
+          "symbol": "RedisPoolStateStore / TryTakeIdle",
+          "note": "基于 Redis 的分布式暖池状态存储与原子 TryTakeIdle 认领"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/python/src/opensandbox/pool_async.py",
+          "symbol": "SandboxPoolAsync",
+          "note": "Python SDK 全异步客户端预热池编排实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/sandbox/python/src/opensandbox/async_redis_pool_store.py",
+          "symbol": "AsyncRedisPoolStateStore",
+          "note": "Python 异步 Redis 客户端池分布式状态协调后端"
+        }
+      ],
+      "proposals": [
+        "OSEP-0005: Client-Side Sandbox Pool",
+        "OSEP-0021: Scalable Asynchronous Client-Side Pool Warmup"
+      ]
+    },
+    {
+      "id": "osb-tenant-vault-cp",
+      "title": "多租户隔离、金库控制面与运行时抽象",
+      "subtitle": "TenantProvider · AuthMiddleware · Vault API · AgentSandbox & RuntimeClass",
+      "layer": "L1-OSB",
+      "category": "security",
+      "summary": "OpenSandbox Server 内部的安全与运行时治理控制面：集成了可插拔多租户认证与命名空间隔离（File / ConfigMap / HTTP TenantProvider + AuthMiddleware）、Credential Vault 控制面 API 与零落盘脱敏中继，以及 K8s 侧 AgentSandbox Provider、gVisor/Kata 安全容器运行时解析与多类型卷挂载抽象。",
+      "mechanisms": [
+        "多租户鉴权与可插拔 TenantProvider（OSEP-0014，tenants/provider.py & middleware/auth.py）：AuthMiddleware 拦截请求校验 API Key 并解析租户上下文，TenantProvider 支持 File、ConfigMapTenantProvider 与 HTTPTenantProvider 三种后端，将每个租户强绑定至独立 Kubernetes Namespace",
+        "Credential Vault 控制面 API 与零落盘脱敏（OSEP-0012 / OSEP-0025，api/credential_vault.py & fast_sandbox/vault.py）：create_credential_vault / patch_credential_vault 统一受理凭据配置并协同 /jwks ES512 公钥对外支持委派交换（Exchange）；sanitize_full_revision 在中继前后彻底剥离明文凭据，保证控制面日志与持久化存储零明文落地",
+        "可插拔 K8s 工作负载与安全容器运行时（OSEP-0002 / OSEP-0004，agent_sandbox_provider.py & runtime_class.py）：除原生 BatchSandbox 外支持切换 kubernetes-sigs/agent-sandbox 的 AgentSandboxProvider；source_pod_runtime 与 is_gvisor_handler 精确翻译 gVisor / Kata RuntimeClass 并执行组合策略兼容性校验",
+        "统一卷挂载翻译器（OSEP-0003，services/k8s/volume_helper.py）：apply_volumes_to_pod_spec 将 API 声明的 PVC、hostPath、OSSFS 等卷规格安全校验并注入目标 PodSpec，统一容器与微虚机存储挂载契约"
+      ],
+      "metrics": [
+        {
+          "label": "TenantProvider 可插拔实现",
+          "value": "File · ConfigMap · HTTP (Namespace 强隔离)"
+        },
+        {
+          "label": "Vault 控制面治理",
+          "value": "create/patch API · sanitize_full_revision 零落盘 · ES512 /jwks"
+        },
+        {
+          "label": "K8s 安全运行时与 Provider",
+          "value": "BatchSandbox / AgentSandbox · gVisor / Kata RuntimeClass"
+        },
+        {
+          "label": "卷类型支持 (OSEP-0003)",
+          "value": "PVC · hostPath · OSSFS (apply_volumes_to_pod_spec)"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/tenants/provider.py",
+          "symbol": "TenantProvider",
+          "note": "OSEP-0014 多租户认证与命名空间解析抽象基类契约"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/tenants/configmap_provider.py",
+          "symbol": "ConfigMapTenantProvider",
+          "note": "基于 Kubernetes ConfigMap 热加载的多租户提供方实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/tenants/http_provider.py",
+          "symbol": "HTTPTenantProvider",
+          "note": "对接外部 IAM/鉴权微服务的 HTTP 多租户提供方实现"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/middleware/auth.py",
+          "symbol": "AuthMiddleware",
+          "note": "FastAPI API Key 认证与租户命名空间上下文注入中间件"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/api/credential_vault.py",
+          "symbol": "create_credential_vault / patch_credential_vault",
+          "note": "OSEP-0012/0025 Credential Vault 创建与修订更新 REST API"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/fast_sandbox/vault.py",
+          "symbol": "sanitize_full_revision",
+          "note": "剥离明文凭据载荷确保控制面与快照元信息零敏感落盘"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/agent_sandbox_provider.py",
+          "symbol": "AgentSandboxProvider",
+          "note": "OSEP-0002 agents.x-k8s.io/v1beta1 容器工作负载提供方"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/runtime_class.py",
+          "symbol": "source_pod_runtime / is_gvisor_handler",
+          "note": "OSEP-0004 gVisor / Kata RuntimeClass 解析与兼容性检测"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "server/opensandbox_server/services/k8s/volume_helper.py",
+          "symbol": "apply_volumes_to_pod_spec",
+          "note": "OSEP-0003 PVC/hostPath/OSSFS 卷声明至 K8s PodSpec 注入器"
+        }
+      ],
+      "proposals": [
+        "OSEP-0002: kubernetes-sigs/agent-sandbox Support",
+        "OSEP-0003: Volume Support",
+        "OSEP-0004: Pluggable Secure Container Runtime Support",
+        "OSEP-0012: Credential Vault and Credential Proxy",
+        "OSEP-0014: Multi-Tenancy Support for Kubernetes Runtime",
+        "OSEP-0025: Credential Vault Exchange and Delegated Header Resolution"
+      ]
+    },
+    {
+      "id": "osb-ecosystem-gateways",
+      "title": "生态入口与兼容网关",
+      "subtitle": "Developer Console (BFF/Web) · E2B Shim (draft) · MCP Server & CLI Plugins",
+      "layer": "L1-OSB",
+      "category": "dataplane",
+      "summary": "OpenSandbox 面向运维控制台、异构 Agent 生态与工具链的外围网关层：涵盖 Developer Console（console/bff + web，原 OSEP-0006 提案已撤回但仓库保留完整可运行代码，支持多租户视图与 NodeAgent 归档日志检索）、E2B 兼容协议适配层（components/e2b-shim，OSEP-0027 draft）、MCP Server（sdks/mcp，OSEP-0033 OAuth 2.1 draft）与 osb CLI 插件体系。",
+      "mechanisms": [
+        "Developer Console BFF & Web（console/bff/app/main.py、tenants.py & nodeagent_archive.py）：提供 lifespan/health 运维接口、load_tenants / TenantRecord 多租户控制台视图，并通过 fetch_archive_logs 直接检索回放 NodeAgent 写入 OSS 的沙箱历史归档日志（说明：OSEP-0006 提案状态为 withdrawn，代码作为可选组件保留在 console/ 目录）",
+        "E2B 协议兼容适配网关（components/e2b-shim，OSEP-0027 draft）：独立的 Go 适配层通过 service.NewHandler / Serve 与 adapter.Handler / Options 将既有 E2B SDK 请求透明翻译为 OpenSandbox Server 生命周期与 execd 协议，降低生态迁移门槛（提案仍处于 draft 演进阶段）",
+        "MCP Server 与 OAuth 2.1 演进（sdks/mcp/sandbox/python/src/opensandbox_mcp/server.py，OSEP-0033 draft）：基于 ServerState 将沙箱创建、命令执行与文件操作暴露为标准 Model Context Protocol 工具面供 LLM Agent 调用；原生 OAuth 2.1 Resource-Server 支持当前处于 draft 阶段",
+        "osb CLI 可插拔扩展（cli/src/opensandbox_cli/plugins.py）：通过 load_plugin_commands 基于 Python entry-points 动态挂载 opensandbox.cli.plugins 外部扩展子命令，与内建终端/技能体系无缝集成"
+      ],
+      "metrics": [
+        {
+          "label": "Developer Console 状态边界",
+          "value": "console/bff + web 可运行代码（OSEP-0006 withdrawn）"
+        },
+        {
+          "label": "E2B 协议兼容层状态边界",
+          "value": "components/e2b-shim Go 服务（OSEP-0027 draft）"
+        },
+        {
+          "label": "MCP 与 CLI 插件生态",
+          "value": "opensandbox-mcp (OSEP-0033 draft) · opensandbox.cli.plugins"
+        },
+        {
+          "label": "日志归档回放闭环",
+          "value": "NodeAgent OSS Sink -> Console BFF fetch_archive_logs"
+        }
+      ],
+      "sourceAnchors": [
+        {
+          "repo": "OpenSandbox",
+          "path": "components/e2b-shim/pkg/service/service.go",
+          "symbol": "NewHandler / Serve",
+          "note": "OSEP-0027 (draft) E2B 兼容网关 HTTP 服务入口与路由装配"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "components/e2b-shim/pkg/adapter/adapter.go",
+          "symbol": "Handler / Options",
+          "note": "E2B 生命周期与执行 API 到 OpenSandbox 协议的核心适配器"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "console/bff/app/main.py",
+          "symbol": "lifespan / health",
+          "note": "Developer Console BFF FastAPI 应用生命周期与探活入口"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "console/bff/app/tenants.py",
+          "symbol": "load_tenants / TenantRecord",
+          "note": "Console BFF 多租户配置加载与租户元信息模型"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "console/bff/app/nodeagent_archive.py",
+          "symbol": "fetch_archive_logs",
+          "note": "检索回放 NodeAgent OSS Sink 归档日志的 BFF 适配模块"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "sdks/mcp/sandbox/python/src/opensandbox_mcp/server.py",
+          "symbol": "ServerState",
+          "note": "OpenSandbox Python MCP Server 运行时状态与工具面入口"
+        },
+        {
+          "repo": "OpenSandbox",
+          "path": "cli/src/opensandbox_cli/plugins.py",
+          "symbol": "load_plugin_commands",
+          "note": "osb CLI 动态加载外部插件命令的 entry-point 机制"
+        }
+      ],
+      "proposals": [
+        "OSEP-0006 (withdrawn, 代码保留): Developer Console",
+        "OSEP-0027 (draft): Optional E2B Compatibility",
+        "OSEP-0033 (draft): MCP-Native OAuth 2.1 Resource Server"
+      ]
     }
   ],
   "connections": [
@@ -1822,6 +2160,78 @@
       "category": "security",
       "label": "CA 信任同步与 Per-Pod 出站拦截/凭据注入",
       "detail": "execd cabundle.Manager 同步 Per-Pod Sidecar 导出的 MITM CA 根证书，沙箱内工作负载出站 DNS 与 HTTP(S) 流量经本地 :15353/:18081/:18082 接受 FQDN 过滤、Vault 注入与扫描防护。"
+    },
+    {
+      "id": "sdk-to-client-pool",
+      "from": "sdk-clients",
+      "to": "osb-client-pool",
+      "protocol": "SDK Client-Side Pool API (OSEP-0005 / OSEP-0021)",
+      "category": "control",
+      "label": "SDK 客户端池异步预热与 Acquire 借用",
+      "detail": "应用侧 SDK 通过 SandboxPool / SandboxPoolAsync 从本地与分布式预热池直接认领就绪沙箱，隐藏冷启动延迟。"
+    },
+    {
+      "id": "client-pool-to-state-bus",
+      "from": "osb-client-pool",
+      "to": "osb-state-bus",
+      "protocol": "Redis Atomic Store (TryTakeIdle)",
+      "category": "storage",
+      "label": "Redis 分布式客户端暖池状态协调",
+      "detail": "RedisPoolStateStore / AsyncRedisPoolStateStore 通过 TryTakeIdle 在多副本客户端之间无冲突认领与补充空闲沙箱。"
+    },
+    {
+      "id": "client-pool-to-server",
+      "from": "osb-client-pool",
+      "to": "osb-server",
+      "protocol": "HTTP/REST (Async Warmup & Reclaim)",
+      "category": "control",
+      "label": "后台异步预热创建与冗余回收",
+      "detail": "客户端暖池后台协程根据水位向 OpenSandbox Server 批量异步预创建沙箱，并在空闲超限时主动回收释放。"
+    },
+    {
+      "id": "ecosystem-to-tenant-vault-cp",
+      "from": "osb-ecosystem-gateways",
+      "to": "osb-tenant-vault-cp",
+      "protocol": "HTTP/REST + OPEN-SANDBOX-API-KEY (OSEP-0014)",
+      "category": "security",
+      "label": "Console / E2B Shim / MCP 多租户鉴权入栈",
+      "detail": "Developer Console BFF、E2B Shim 与 MCP Server 携带租户凭据经 AuthMiddleware 与 TenantProvider 完成多租户边界校验后进入控制面。"
+    },
+    {
+      "id": "tenant-vault-cp-to-server",
+      "from": "osb-tenant-vault-cp",
+      "to": "osb-server",
+      "protocol": "In-Process Tenant Context / Vault SPI / K8s Runtime Resolver",
+      "category": "security",
+      "label": "租户命名空间绑定、Vault 中继与运行时/卷策略",
+      "detail": "为 OpenSandbox Server 注入租户 Namespace 上下文、零落盘 Credential Vault API、AgentSandbox/gVisor/Kata 运行时解析与 PVC/OSSFS 卷装配策略。"
+    },
+    {
+      "id": "server-to-state-bus",
+      "from": "osb-server",
+      "to": "osb-state-bus",
+      "protocol": "PostgreSQL + Redis (IdlePauseSweeper & RenewIntentConsumer)",
+      "category": "storage",
+      "label": "生命周期/模板/快照持久化与后台清扫续期",
+      "detail": "OpenSandbox Server 将生命周期历史、模板与快照索引落盘 PostgreSQL，并通过 IdlePauseSweeper 与 RenewIntentConsumer 持续消费 Redis 状态。"
+    },
+    {
+      "id": "ingress-to-state-bus",
+      "from": "osb-ingress",
+      "to": "osb-state-bus",
+      "protocol": "Redis Lua (5s Activity Coalesce) & LPUSH (60s RenewIntent)",
+      "category": "storage",
+      "label": "活跃度写合并与访问续期意图上报",
+      "detail": "Ingress 经 activity.RedisRecorder（5s 写合并、EX 1800）上报活跃时间戳，并经 renewintent.RedisPublisher（60s 节流）推送访问续期意图。"
+    },
+    {
+      "id": "nodeagent-to-ecosystem-gateways",
+      "from": "osb-nodeagent",
+      "to": "osb-ecosystem-gateways",
+      "protocol": "OSS Archive Sink -> Console BFF fetch_archive_logs",
+      "category": "dataplane",
+      "label": "OSS 归档日志回放至 Developer Console",
+      "detail": "NodeAgent 通过 ossSink 归档的容器/微虚机历史日志与审计流，供 Developer Console BFF fetch_archive_logs 按沙箱检索回放。"
     }
   ]
 }

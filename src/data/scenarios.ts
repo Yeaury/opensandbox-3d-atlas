@@ -352,6 +352,86 @@ export const SCENARIOS: ScenarioDefinition[] = [
     ],
   },
   {
+    id: 'osb-platform-wake-observe',
+    title: 'OSB 平台全栈闭环：多租户、状态总线、按需唤醒与观测归档',
+    subtitle: 'Console/E2B/MCP & Client Pool → Tenant/Vault → Redis/PG → Ingress Wake → NodeAgent OSS',
+    badge: 'OSB · 平台',
+    summary:
+      '在 L1-OSB 平台总控台完整推演 OpenSandbox 平台级全链路闭环：从外围生态入口与客户端侧 Redis 预热池入栈，经多租户/金库控制面与 PostgreSQL/Redis 状态总线协同，再通过 Ingress Wake-on-Access / RenewIntent 响应流量，最终由 NodeAgent 三源采集流水线归档至 OSS 供 Console 回放。',
+    steps: [
+      {
+        id: 'opl-1',
+        title: '1. 多生态入口与客户端侧异步预热池（Console / E2B / MCP / Client Pool）',
+        layer: 'L1-OSB',
+        durationSec: 4.5,
+        description:
+          'Console BFF（代码保留，OSEP-0006 withdrawn）、E2B Shim（OSEP-0027 draft）、MCP Server（OSEP-0033 draft）与客户端侧 Redis SandboxPool（TryTakeIdle）汇聚请求，经 AuthMiddleware 与 TenantProvider（File/ConfigMap/HTTP）完成多租户命名空间鉴权入栈。',
+        detail:
+          '客户端侧异步暖池与后端解耦，借助 RedisPoolStateStore::TryTakeIdle 在多副本 Agent 间无冲突认领预热沙箱，显著削减应用侧冷启动等待。',
+        activeEntities: ['osb-ecosystem-gateways', 'osb-client-pool', 'osb-tenant-vault-cp'],
+        activeFlows: ['l1osb-eco-to-tenant', 'l1osb-pool-to-bus', 'l1osb-pool-to-server'],
+        focusEntity: 'osb-ecosystem-gateways',
+        cameraPreset: { position: [-9.2, 10.6, 19.6], target: [-4.6, 0.2, 0.0] },
+      },
+      {
+        id: 'opl-2',
+        title: '2. 平台总控、Credential Vault 控制面与 PG 持久化落盘',
+        layer: 'L1-OSB',
+        durationSec: 5.0,
+        description:
+          'osb-server 在租户 Namespace 上下文中按 Docker / 纯 K8s 容器（BatchSandbox/AgentSandbox + gVisor/Kata）/ FSB 三路分发，协同 Vault 控制面（sanitize_full_revision 零落盘）与 PostgreSQL 持久层落盘生命周期历史、模板与快照索引。',
+        detail:
+          '控制面同步暴露 /jwks ES512 公钥支持外部委派凭据交换（OSEP-0025），并通过 apply_volumes_to_pod_spec 统一翻译 PVC/hostPath/OSSFS 卷声明（OSEP-0003）。',
+        activeEntities: ['osb-tenant-vault-cp', 'osb-server', 'osb-state-bus'],
+        activeFlows: ['l1osb-tenant-to-server', 'l1osb-server-to-bus'],
+        focusEntity: 'osb-server',
+        cameraPreset: { position: [0.4, 11.4, 21.8], target: [0.0, 0.2, -0.2] },
+      },
+      {
+        id: 'opl-3',
+        title: '3. 活跃度 5s 写合并与 IdlePauseSweeper 自动暂停巡检',
+        layer: 'L1-OSB',
+        durationSec: 5.0,
+        description:
+          'osb-ingress 通过 activity.RedisRecorder 按 5s MinInterval 写合并（EX 1800 + Lua 单调最大脚本）上报活跃时间；osb-state-bus 内 IdlePauseSweeper 与 evaluate_idle（IdleVerdict）每 15s 分片 MGET 判定空闲超时并触发幂等自动暂停（OSEP-0024）。',
+        detail:
+          '多副本 Server 经分布式锁与跨命名空间 _FairCandidateQueue 公平调度协同清扫，避免海量闲置沙箱长期占据宿主机内存与槽位。',
+        activeEntities: ['osb-ingress', 'osb-state-bus', 'osb-server'],
+        activeFlows: ['l1osb-ingress-to-bus', 'l1osb-server-to-bus'],
+        focusEntity: 'osb-state-bus',
+        cameraPreset: { position: [4.2, 10.2, 19.4], target: [2.8, 0.1, 0.4] },
+      },
+      {
+        id: 'opl-4',
+        title: '4. Ingress Wake-on-Access 飞行合并唤醒与 RenewIntent 续期',
+        layer: 'L1-OSB',
+        durationSec: 5.0,
+        description:
+          '新业务流量抵达 osb-ingress 时先校验 f1./签名并拦截 :44772/internal/init*（403），遇暂停态沙箱经 flight single-flight 合并唤醒（parkingLot=1024 / restoreMax=256 / parkBudget=5s），同时 renewintent.RedisPublisher（60s 节流）推 Redis 由 RenewIntentConsumer 异步续期。',
+        detail:
+          '唤醒完成后 wakeReplay 自动重放 <=1 MiB 缓冲请求体，使调用方无感穿越自动暂停边界（OSEP-0009 / OSEP-0024）。',
+        activeEntities: ['osb-ingress', 'osb-state-bus', 'osb-server'],
+        activeFlows: ['l1osb-ingress-to-server', 'l1osb-ingress-to-bus'],
+        focusEntity: 'osb-ingress',
+        cameraPreset: { position: [9.4, 10.6, 19.8], target: [4.6, 0.2, -0.4] },
+      },
+      {
+        id: 'opl-5',
+        title: '5. NodeAgent 三源采集流水线与 Console OSS 归档回放',
+        layer: 'L1-OSB',
+        durationSec: 5.0,
+        description:
+          'osb-nodeagent 经 source.Mux 并发采集 CRI Logs / eBPF Syscalls（kernelTracer 1 MiB ringbuf）/ VM Console 三路信号，通过 256 MiB 有界 Pipeline 与 bbolt FileCheckpoint 断点续传归档至 OSS Sink，最终供 Developer Console BFF（fetch_archive_logs）检索回放。',
+        detail:
+          '单节点公共 NodeAgent 同时覆盖纯 K8s 容器与 FSB Firecracker 微虚拟机，形成从运行时采集、可靠归档到控制台回放的完整可观测闭环（OSEP-0019）。',
+        activeEntities: ['osb-nodeagent', 'osb-ecosystem-gateways'],
+        activeFlows: ['l1osb-nodeagent-to-eco'],
+        focusEntity: 'osb-nodeagent',
+        cameraPreset: { position: [3.2, 12.6, 25.4], target: [0.0, 0.6, 0.2] },
+      },
+    ],
+  },
+  {
     id: 'osb-pool-wake-container',
     title: 'OSB 纯容器三路分发、Pool 预热与快照闭环',
     subtitle: 'Docker / K8s Pool PackedSchedule → task-executor nsenter → Ingress RenewIntent → image-committer',
@@ -385,7 +465,7 @@ export const SCENARIOS: ScenarioDefinition[] = [
         activeEntities: ['osb-k8s-operator', 'osb-k8s-pool', 'container-sandbox-pod'],
         activeFlows: ['osb-pool-to-pod'],
         focusEntity: 'osb-k8s-pool',
-        cameraPreset: { position: [-6.5, 9.0, 17.5], target: [-4.0, 0.5, 0] },
+        cameraPreset: { position: [-5.4, 9.6, 18.2], target: [-3.2, 0.6, 0] },
       },
       {
         id: 'op-3',

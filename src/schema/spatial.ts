@@ -10,11 +10,11 @@ import type { CameraPreset, ZoomLevel } from '../schema/types';
 
 export const NODE_A_ORIGIN: [number, number, number] = [-8.2, 0, 5.5];
 export const NODE_B_ORIGIN: [number, number, number] = [8.2, 0, 5.5];
-/** West standalone host bay showing OpenSandbox zero-K8s / zero-FSB Docker mode */
-export const DOCKER_BAY_ORIGIN: [number, number, number] = [-20.8, 1.5, -2.2];
+/** West standalone host bay showing OpenSandbox zero-K8s / zero-FSB Docker mode (compact v3 framing) */
+export const DOCKER_BAY_ORIGIN: [number, number, number] = [-19.2, 1.5, -1.8];
 
 export function isWorkbenchLevel(level: ZoomLevel): boolean {
-  return level === 'L3' || level === 'L2-OSB' || level === 'L3-OSB';
+  return level === 'L1-OSB' || level === 'L2-OSB' || level === 'L3-OSB' || level === 'L3';
 }
 
 /** Local center of primary Fastlet Pod #1 inside Node A */
@@ -45,7 +45,7 @@ export const L0_CONTROL_BOXES: Record<string, BoxSpec> = {
   'fsb-fastpath': { pos: [6.4, L0_DECK_TOP_Y + 0.95, -14.3], size: [5.0, 1.9, 2.8] },
   'fsb-reconcilers': { pos: [6.4, L0_DECK_TOP_Y + 0.7, -10.4], size: [5.0, 1.4, 2.6] },
   'artifact-registry': { pos: [12.4, L0_DECK_TOP_Y + 1.1, -12.5], size: [4.6, 2.2, 5.4] },
-  'osb-docker-runtime': { pos: [-20.8, 2.55, -2.2], size: [5.4, 1.65, 6.4] },
+  'osb-docker-runtime': { pos: [-19.2, 2.55, -1.8], size: [4.8, 1.65, 5.8] },
 };
 
 /** L1 DaemonSet mezzanine top surface = 1.45; all 5 node daemons sit flush on it */
@@ -117,17 +117,27 @@ export const L3_ENTITY_ANCHORS: Record<string, [number, number, number]> = {
   'prewarmed-net-slots': [2.6, -2.5, 1.85],
 };
 
-/** L2-OSB Pure K8s Container & Pre-warmed Pool Workbench anchors */
+/** L1-OSB Platform Control Plane, State Bus & Intelligent Gateway Workbench anchors */
+export const L1_OSB_ENTITY_ANCHORS: Record<string, [number, number, number]> = {
+  'osb-ecosystem-gateways': [-7.3, -0.48, -2.55],
+  'osb-client-pool': [-7.3, -0.58, 2.45],
+  'osb-server': [0.0, -0.18, -2.65],
+  'osb-tenant-vault-cp': [-1.7, -0.58, 2.35],
+  'osb-state-bus': [1.7, -0.58, 2.35],
+  'osb-ingress': [7.3, -0.33, -2.55],
+  'osb-nodeagent': [7.3, -0.58, 2.45],
+};
+
+/** L2-OSB Pure K8s Container & Pre-warmed Pool Workbench anchors (single K8s scale, zero Docker contrast brick) */
 export const L2_OSB_ENTITY_ANCHORS: Record<string, [number, number, number]> = {
-  'osb-k8s-pool': [-5.9, 0.5, -0.2],
-  'osb-k8s-operator': [-5.9, 2.75, -2.6],
-  'container-sandbox-pod': [0.0, 0.85, -0.2],
-  'guest-execd': [-0.95, 1.25, -0.45],
-  'osb-task-executor': [1.05, 1.25, -0.45],
-  'osb-sidecar-egress': [0.0, 0.35, 1.55],
-  'osb-k8s-snapshot': [6.1, 0.55, -0.2],
-  'artifact-registry': [6.1, 3.1, -2.2],
-  'osb-docker-runtime': [-5.9, -0.55, 3.55],
+  'osb-k8s-pool': [-6.4, 0.22, 0.55],
+  'osb-k8s-operator': [-6.4, 3.08, -3.6],
+  'container-sandbox-pod': [0.0, 0.67, 0.35],
+  'guest-execd': [-1.25, 0.15, -0.2],
+  'osb-task-executor': [1.25, 0.15, -0.2],
+  'osb-sidecar-egress': [0.0, -0.41, 2.07],
+  'osb-k8s-snapshot': [6.4, 0.22, 0.55],
+  'artifact-registry': [6.4, 3.23, -3.6],
 };
 
 /** L3-OSB Twin-Tower (execd x egress) Exploded Microscope anchors */
@@ -145,6 +155,7 @@ export function getWorkbenchEntityAnchor(
   level: ZoomLevel,
 ): [number, number, number] | null {
   if (level === 'L3') return L3_ENTITY_ANCHORS[entityId] ?? null;
+  if (level === 'L1-OSB') return L1_OSB_ENTITY_ANCHORS[entityId] ?? null;
   if (level === 'L2-OSB') return L2_OSB_ENTITY_ANCHORS[entityId] ?? null;
   if (level === 'L3-OSB') return L3_OSB_ENTITY_ANCHORS[entityId] ?? null;
   return null;
@@ -153,8 +164,8 @@ export function getWorkbenchEntityAnchor(
 /** Camera presets calibrated so 100% of labels stay comfortably inside the HUD safe zone at 1440x900 & 1280x800 */
 export const CAMERA_PRESETS: Record<ZoomLevel, CameraPreset> = {
   L0: {
-    position: [-1.8, 31.8, 49.5],
-    target: [-1.8, 2.0, -2.5],
+    position: [-1.2, 30.8, 47.4],
+    target: [-1.2, 2.0, -2.5],
     label: 'L0 · 集群与三路运行时全景',
     subtitle: 'OSB 三路分发（Docker 单机 / 纯 K8s 容器池 / FSB FastPath）· 双节点 DART P2P 拓扑',
   },
@@ -163,6 +174,24 @@ export const CAMERA_PRESETS: Record<ZoomLevel, CameraPreset> = {
     target: [NODE_A_ORIGIN[0], 2.7, NODE_A_ORIGIN[2] + 0.2],
     label: 'L1 · 裸金属宿主机 X 光剖面',
     subtitle: 'KVM / XFS / ublk 底座 · firecracker-runtime & NodeAgent · Fastlet & Container Pods',
+  },
+  'L1-OSB': {
+    position: [0.4, 14.2, 27.6],
+    target: [0, 0.45, -0.1],
+    label: 'OSB · 平台总控、状态总线与智能网关',
+    subtitle: 'Console/E2B/MCP · 客户端 Redis Pool · 多租户/Vault · PG/Redis 总线 · Ingress 唤醒 · NodeAgent',
+  },
+  'L2-OSB': {
+    position: [0.5, 12.6, 25.2],
+    target: [0, 0.65, -0.3],
+    label: 'OSB · 纯 K8s 容器与 Pool 预热池剖面',
+    subtitle: '零 FSB 路线：镂空 Pool 预热池 · 透视 Container Pod · image-committer / qemu-v1 快照 · 落地龙门',
+  },
+  'L3-OSB': {
+    position: [0.0, 9.6, 29.2],
+    target: [0, 0.85, 0],
+    label: 'OSB · execd × egress 双塔四层显微台',
+    subtitle: '左塔 execd 多引擎/VFS/Launcher/eBPF · 右塔 egress DNS/nft/MITM 金库/扫描隔离',
   },
   L2: {
     position: [FASTLET_1_WORLD[0] + 6.4, FASTLET_1_WORLD[1] + 5.8, FASTLET_1_WORLD[2] + 12.8],
@@ -175,18 +204,6 @@ export const CAMERA_PRESETS: Record<ZoomLevel, CameraPreset> = {
     target: [0, 1.0, 0],
     label: 'L3 · 单台 FCVM & OverlayBD 显微爆炸台',
     subtitle: 'sandbox-init/execd & DIMM RAM · VirtIO 子卡 · 细丝 Jailer/火焰核心 · 双轨存储底座',
-  },
-  'L2-OSB': {
-    position: [0.6, 12.4, 24.4],
-    target: [0, 0.55, 0.1],
-    label: 'OSB · 纯 K8s 容器与 Pool 预热池剖面',
-    subtitle: '零 FSB 路线：Pool 预热缓冲与分配 · 透视 Container Pod · image-committer / qemu-v1 快照',
-  },
-  'L3-OSB': {
-    position: [0.0, 9.6, 29.2],
-    target: [0, 0.85, 0],
-    label: 'OSB · execd × egress 双塔四层显微台',
-    subtitle: '左塔 execd 多引擎/VFS/Launcher/eBPF · 右塔 egress DNS/nft/MITM 金库/扫描隔离',
   },
 };
 
@@ -229,7 +246,7 @@ export function getEntityFocusCamera(
 ): { position: [number, number, number]; target: [number, number, number] } {
   if (isWorkbenchLevel(level)) {
     const t = getWorkbenchEntityAnchor(entityId, level) ?? [0, 0.7, 0];
-    const d = level === 'L3-OSB' ? 13.0 : level === 'L2-OSB' ? 11.5 : 10.6;
+    const d = level === 'L3-OSB' ? 13.0 : level === 'L1-OSB' ? 12.2 : level === 'L2-OSB' ? 11.8 : 10.6;
     return {
       target: t,
       position: [t[0] + d * 0.55, t[1] + d * 0.42, t[2] + d],
@@ -249,12 +266,12 @@ export function getEngineeringViewCamera(
   level: ZoomLevel,
 ): { position: [number, number, number]; target: [number, number, number] } {
   if (level === 'L0') {
-    const cx = -1.8;
+    const cx = -1.2;
     const cy = 2.2;
     const cz = -3.15;
-    if (view === 'top') return { target: [cx, cy, cz], position: [cx, cy + 84, cz + 0.05] };
-    if (view === 'front') return { target: [cx, cy + 0.8, cz], position: [cx, cy + 10, cz + 62] };
-    return { target: [cx, cy + 0.8, cz], position: [cx + 68, cy + 11, cz] };
+    if (view === 'top') return { target: [cx, cy, cz], position: [cx, cy + 82, cz + 0.05] };
+    if (view === 'front') return { target: [cx, cy + 0.8, cz], position: [cx, cy + 10, cz + 60] };
+    return { target: [cx, cy + 0.8, cz], position: [cx + 66, cy + 11, cz] };
   }
 
   if (level === 'L1') {
@@ -272,10 +289,16 @@ export function getEngineeringViewCamera(
     return { target: [cx, cy, cz], position: [cx + 17.5, cy + 2.2, cz] };
   }
 
+  if (level === 'L1-OSB') {
+    if (view === 'top') return { target: [0, 0.2, 0], position: [0, 38.5, 0.04] };
+    if (view === 'front') return { target: [0, 0.4, 0], position: [0, 3.6, 31] };
+    return { target: [0, 0.4, 0], position: [31, 3.6, 0] };
+  }
+
   if (level === 'L2-OSB') {
-    if (view === 'top') return { target: [0, 0.4, 0], position: [0, 34, 0.04] };
-    if (view === 'front') return { target: [0, 0.6, 0], position: [0, 3.2, 28] };
-    return { target: [0, 0.6, 0], position: [28, 3.2, 0] };
+    if (view === 'top') return { target: [0, 0.5, -0.4], position: [0, 36.5, -0.36] };
+    if (view === 'front') return { target: [0, 0.7, -0.4], position: [0, 3.4, 29.5] };
+    return { target: [0, 0.7, -0.4], position: [29.5, 3.4, -0.4] };
   }
 
   if (level === 'L3-OSB') {

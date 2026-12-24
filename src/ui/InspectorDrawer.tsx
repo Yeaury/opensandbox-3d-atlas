@@ -136,34 +136,55 @@ export const InspectorDrawer: React.FC = () => {
             <Layers size={13} />
             <span>切到 {entity.layer} 视图</span>
           </button>
-          {(entity.id === 'osb-k8s-operator' ||
-            entity.id === 'container-sandbox-pod' ||
-            entity.id === 'osb-docker-runtime') && (
-            <button
-              type="button"
-              className="hud-pill"
-              style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
-              onClick={() => setLevel('L2-OSB')}
-            >
-              <span>打开 OSB 容器池剖面</span>
-              <ArrowRight size={12} />
-            </button>
-          )}
-          {(entity.id === 'guest-execd' ||
-            entity.id === 'shared-egress' ||
-            entity.id === 'osb-sidecar-egress' ||
-            entity.id === 'osb-execd-isolation' ||
-            entity.id === 'osb-ingress') && (
-            <button
-              type="button"
-              className="hud-pill"
-              style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
-              onClick={() => setLevel('L3-OSB')}
-            >
-              <span>打开 OSB 引擎双塔显微</span>
-              <ArrowRight size={12} />
-            </button>
-          )}
+          {level !== 'L1-OSB' &&
+            (entity.id === 'osb-server' ||
+              entity.id === 'sdk-clients' ||
+              entity.id === 'osb-ingress' ||
+              entity.id === 'osb-nodeagent' ||
+              entity.id === 'osb-state-bus' ||
+              entity.id === 'osb-client-pool' ||
+              entity.id === 'osb-tenant-vault-cp' ||
+              entity.id === 'osb-ecosystem-gateways') && (
+              <button
+                type="button"
+                className="hud-pill"
+                style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
+                onClick={() => setLevel('L1-OSB')}
+              >
+                <span>打开 OSB 平台总控台</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
+          {level !== 'L2-OSB' &&
+            (entity.id === 'osb-k8s-operator' ||
+              entity.id === 'container-sandbox-pod' ||
+              entity.id === 'osb-k8s-pool') && (
+              <button
+                type="button"
+                className="hud-pill"
+                style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
+                onClick={() => setLevel('L2-OSB')}
+              >
+                <span>打开 OSB 容器池剖面</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
+          {level !== 'L3-OSB' &&
+            (entity.id === 'guest-execd' ||
+              entity.id === 'shared-egress' ||
+              entity.id === 'osb-sidecar-egress' ||
+              entity.id === 'osb-execd-isolation' ||
+              entity.id === 'osb-ingress') && (
+              <button
+                type="button"
+                className="hud-pill"
+                style={{ fontSize: 11.5, border: '1px solid var(--border-subtle)' }}
+                onClick={() => setLevel('L3-OSB')}
+              >
+                <span>打开 OSB 引擎双塔显微</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
           {entity.layer === 'L1' && entity.id !== 'container-sandbox-pod' && (
             <button
               type="button"

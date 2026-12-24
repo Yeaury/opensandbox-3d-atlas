@@ -1,4 +1,4 @@
-export type ZoomLevel = 'L0' | 'L1' | 'L2' | 'L3' | 'L2-OSB' | 'L3-OSB';
+export type ZoomLevel = 'L0' | 'L1' | 'L1-OSB' | 'L2-OSB' | 'L3-OSB' | 'L2' | 'L3';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -62,6 +62,7 @@ export type ScenarioId =
   | 'l1-soft-reclaim'
   | 'pause-resume-rootfs'
   | 'egress-credential-vault'
+  | 'osb-platform-wake-observe'
   | 'osb-pool-wake-container'
   | 'osb-execd-egress-defense';
 

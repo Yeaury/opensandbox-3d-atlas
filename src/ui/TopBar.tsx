@@ -31,31 +31,41 @@ import {
   type WorldLabelScope,
 } from '../store/useAppStore';
 import { ALL_ENTITIES } from '../data/registry';
+import { SCENARIOS } from '../data/scenarios';
 
-const WORLD_BOOKMARKS: Array<{ id: WorldLabelScope; short: string; label: string; tip: string }> = [
-  { id: 'L0', short: 'L0', label: '全景', tip: '平滑飞至 L0 集群与三路运行时全景（快捷键 1）' },
-  { id: 'L1', short: 'L1', label: '宿主', tip: '平滑飞至 Worker Node A 宿主机剖面（快捷键 2）' },
-  { id: 'L2', short: 'L2', label: 'Fastlet', tip: '平滑飞至 Fastlet Pod #1 内部机位（快捷键 3）' },
+const SHARED_WORLD_BOOKMARKS: Array<{ id: 'L0' | 'L1'; short: string; label: string; tip: string }> = [
+  { id: 'L0', short: 'L0', label: '全景', tip: '共享大世界：集群控制面与三路运行时全景（快捷键 1）' },
+  { id: 'L1', short: 'L1', label: '宿主', tip: '共享大世界：Worker Node A 裸金属宿主机剖面（快捷键 2）' },
 ];
 
-const WORKBENCH_BOOKMARKS: Array<{ id: 'L3' | 'L2-OSB' | 'L3-OSB'; short: string; label: string; tip: string }> = [
+const OSB_TRACK_BOOKMARKS: Array<{ id: 'L1-OSB' | 'L2-OSB' | 'L3-OSB'; label: string; tip: string }> = [
   {
-    id: 'L3',
-    short: 'L3',
-    label: 'FCVM',
-    tip: 'FSB 显微台：单台 Firecracker MicroVM & OverlayBD 四层爆炸台（快捷键 4）',
+    id: 'L1-OSB',
+    label: '平台',
+    tip: 'OSB 纵深 1：平台总控、生态入口、客户端池、状态总线、Ingress 唤醒与 NodeAgent（快捷键 3）',
   },
   {
     id: 'L2-OSB',
-    short: 'OSB',
     label: '容器池',
-    tip: 'OSB 工作台：零 FSB 纯 K8s 容器、Pool 预热池与快照恢复全景（快捷键 5）',
+    tip: 'OSB 纵深 2：纯 K8s 容器、Pool 预热池、task-executor 与节点快照工具链（快捷键 4）',
   },
   {
     id: 'L3-OSB',
-    short: 'OSB',
-    label: '引擎显微',
-    tip: 'OSB 显微台：execd 多引擎/加固 × egress 五段安全管线双塔拆解（快捷键 6）',
+    label: '引擎',
+    tip: 'OSB 纵深 3：execd 四舱室/加固底座 × Per-Pod Egress 五段安全管线双塔显微（快捷键 5）',
+  },
+];
+
+const FSB_TRACK_BOOKMARKS: Array<{ id: 'L2' | 'L3'; label: string; tip: string }> = [
+  {
+    id: 'L2',
+    label: 'Fastlet',
+    tip: 'FSB 纵深 1：平滑飞入 Node A 内 Fastlet Pod #1 内部舱室与 24/160 FCVM 阵列（快捷键 6）',
+  },
+  {
+    id: 'L3',
+    label: 'FCVM',
+    tip: 'FSB 纵深 2：单台 Firecracker MicroVM & OverlayBD / Native S3 四层爆炸台（快捷键 7）',
   },
 ];
 
@@ -72,11 +82,18 @@ const L3_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color:
   { id: 'deck1', title: 'Deck 01 · 存储与网络底座', sub: 'OverlayBD · DART · XFS · vmtap0', color: '#f59e0b' },
 ];
 
+const L1_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
+  { id: 'deck4', title: '西区 · 生态入口与客户端池', sub: 'Console / E2B / MCP · Redis Client Pool', color: '#38bdf8' },
+  { id: 'deck3', title: '中区 · 平台总控、租户与总线', sub: 'OSB Server · Tenant/Vault · Redis & PG', color: '#34d399' },
+  { id: 'deck2', title: '东后 · Ingress 唤醒网关', sub: 'f1. 验签 · /internal/init 403 · Wake Flight', color: '#818cf8' },
+  { id: 'deck1', title: '东前 · NodeAgent 采集线', sub: 'CRI / eBPF / vmconsole · Pipeline · OSS', color: '#f59e0b' },
+];
+
 const L2_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
-  { id: 'deck4', title: '区域 01 · Pool 预热池', sub: 'PoolReconciler · PackedSchedule · poolRef:"*"', color: '#38bdf8' },
-  { id: 'deck3', title: '区域 02 · Container Pod', sub: 'execd-installer · sandbox · task-executor · Sidecar', color: '#34d399' },
-  { id: 'deck2', title: '区域 03 · 节点快照工具链', sub: 'image-committer · qemu-v1 · vmstate-loader · OCI', color: '#f59e0b' },
-  { id: 'deck1', title: '区域 04 · Docker 单机对比', sub: 'DockerSandboxService · 零 K8s / 零 FSB 路线', color: '#818cf8' },
+  { id: 'deck4', title: '左区 · Pool 预热池与 Operator', sub: 'K8sOperatorTower · PackedSchedule · poolRef:"*"', color: '#38bdf8' },
+  { id: 'deck3', title: '中区 · Container Pod 剖面', sub: 'execd-installer · execd · task-executor · Sidecar', color: '#34d399' },
+  { id: 'deck2', title: '右区 · 节点快照与 OCI 仓库', sub: 'image-committer · qemu-v1 · vmstate-loader · Silos', color: '#f59e0b' },
+  { id: 'deck1', title: '舞台底座与龙门支架', sub: '纯 K8s 容器单一尺度工作台', color: '#818cf8' },
 ];
 
 const L3_OSB_DECK_ITEMS: Array<{ id: L3DeckScope; title: string; sub: string; color: string }> = [
@@ -146,7 +163,13 @@ export const TopBar: React.FC = () => {
 
   const inWorkbench = isWorkbenchLevel(level);
   const workbenchDeckItems =
-    level === 'L2-OSB' ? L2_OSB_DECK_ITEMS : level === 'L3-OSB' ? L3_OSB_DECK_ITEMS : L3_DECK_ITEMS;
+    level === 'L1-OSB'
+      ? L1_OSB_DECK_ITEMS
+      : level === 'L2-OSB'
+        ? L2_OSB_DECK_ITEMS
+        : level === 'L3-OSB'
+          ? L3_OSB_DECK_ITEMS
+          : L3_DECK_ITEMS;
 
   const allWorldEnabled = effectiveWorld.L0 && effectiveWorld.L1 && effectiveWorld.L2;
   const allL3Enabled = effectiveL3.deck4 && effectiveL3.deck3 && effectiveL3.deck2 && effectiveL3.deck1;
@@ -154,22 +177,22 @@ export const TopBar: React.FC = () => {
     labelScopeMode === 'custom' && (inWorkbench ? allL3Enabled : allWorldEnabled);
 
   const labelButtonSummary = (() => {
-    if (labelMode === 'off') return '标签 · 隐藏';
-    if (labelMode === 'pins') return '标签 · 靶点';
-    if (labelScopeMode === 'focus') return '标签 · 仅焦点';
+    if (labelMode === 'off') return '隐藏';
+    if (labelMode === 'pins') return '靶点';
+    if (labelScopeMode === 'focus') return '仅焦点';
     if (labelScopeMode === 'auto') {
-      return inWorkbench ? '标签 · 全区' : `标签 · 自动(${cameraLodZone})`;
+      return inWorkbench ? '全区' : `自动(${cameraLodZone})`;
     }
     if (inWorkbench) {
       const count = (['deck4', 'deck3', 'deck2', 'deck1'] as L3DeckScope[]).filter((d) => effectiveL3[d]).length;
-      if (count === 4) return '标签 · 全区';
-      if (count === 0) return '标签 · 仅焦点';
-      return `标签 · ${count}/4层`;
+      if (count === 4) return '全区';
+      if (count === 0) return '仅焦点';
+      return `${count}/4层`;
     }
     const activeScopes = (['L0', 'L1', 'L2'] as WorldLabelScope[]).filter((sc) => effectiveWorld[sc]);
-    if (activeScopes.length === 3) return '标签 · 全范围';
-    if (activeScopes.length === 0) return '标签 · 仅焦点';
-    return `标签 · ${activeScopes.join('+')}`;
+    if (activeScopes.length === 3) return '全范围';
+    if (activeScopes.length === 0) return '仅焦点';
+    return activeScopes.join('+');
   })();
 
   const handleBookmarkClick = (target: ZoomLevel) => {
@@ -214,7 +237,7 @@ export const TopBar: React.FC = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 10,
+        gap: 6,
         pointerEvents: 'none',
       }}
     >
@@ -225,8 +248,8 @@ export const TopBar: React.FC = () => {
           pointerEvents: 'auto',
           display: 'flex',
           alignItems: 'center',
-          gap: 4,
-          padding: '4px 6px',
+          gap: 2,
+          padding: '3px 5px',
           borderRadius: 12,
           flexShrink: 0,
         }}
@@ -235,26 +258,26 @@ export const TopBar: React.FC = () => {
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
-            padding: '0 8px 0 4px',
+            gap: 5,
+            padding: '0 5px 0 3px',
             whiteSpace: 'nowrap',
           }}
         >
           <img
             src="./favicon.svg?v=2"
             alt="3D Architecture Atlas"
-            width={18}
-            height={18}
+            width={17}
+            height={17}
             style={{ display: 'block', flexShrink: 0, borderRadius: 4 }}
           />
-          <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.01em' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.01em' }}>
             OSB × FSB
           </span>
           <span
             className="mono"
             style={{
-              fontSize: 9.5,
-              padding: '1px 5px',
+              fontSize: 9,
+              padding: '1px 4px',
               borderRadius: 5,
               background: 'var(--accent-soft)',
               color: 'var(--accent)',
@@ -265,13 +288,14 @@ export const TopBar: React.FC = () => {
           </span>
         </div>
 
-        <div style={{ width: 1, height: 16, background: 'var(--border-subtle)', marginRight: 2 }} />
+        <div style={{ width: 1, height: 15, background: 'var(--border-subtle)', marginRight: 1 }} />
 
         <button
           type="button"
           className={`hud-pill ${leftPanel === 'scenarios' || activeScenarioId ? 'active' : ''}`}
+          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
           onClick={() => toggleLeftPanel('scenarios')}
-          title="展开/收起五大机理推演剧本"
+          title={`展开/收起 ${SCENARIOS.length} 大机理推演剧本`}
         >
           <Sparkles size={13} />
           <span>剧本</span>
@@ -280,16 +304,18 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className={`hud-pill ${leftPanel === 'atlas' ? 'active' : ''}`}
+          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
           onClick={() => toggleLeftPanel('atlas')}
           title="展开/收起全量组件目录"
         >
           <FolderTree size={13} />
-          <span>组件 ({ALL_ENTITIES.length})</span>
+          <span>组件({ALL_ENTITIES.length})</span>
         </button>
 
         <button
           type="button"
           className={`hud-pill ${memoryLabOpen ? 'active' : ''}`}
+          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
           onClick={() => setMemoryLabOpen(!memoryLabOpen)}
           title="展开/收起底部 L1 软内存回收水位滑块"
         >
@@ -298,21 +324,22 @@ export const TopBar: React.FC = () => {
         </button>
       </div>
 
-      {/* Center: Unified 3D World Camera Bookmarks (L0-L2) | Independent FSB & OSB Exploded Workbenches */}
+      {/* Center: 3-Segment Semantic Dual-Track Nav: [ Shared World ] | OSB [ Platform | Pool | Engine ] | FSB [ Fastlet | FCVM ] */}
       <nav
         className="hud-glass"
-        aria-label="相机机位与双轨显微台"
+        aria-label="共享大世界与 OSB/FSB 双轨纵深导航"
         style={{
           pointerEvents: 'auto',
           display: 'flex',
           alignItems: 'center',
-          gap: 3,
-          padding: 4,
+          gap: 1.5,
+          padding: '3px 5px',
           borderRadius: 12,
           flexShrink: 0,
         }}
       >
-        {WORLD_BOOKMARKS.map((item) => {
+        {/* Segment 1: Shared Unified 3D World (L0 & L1) */}
+        {SHARED_WORLD_BOOKMARKS.map((item) => {
           const active = !inWorkbench && cameraLodZone === item.id;
           return (
             <button
@@ -320,7 +347,7 @@ export const TopBar: React.FC = () => {
               type="button"
               onClick={() => handleBookmarkClick(item.id)}
               className={`hud-pill ${active ? 'active' : ''}`}
-              style={{ padding: '5px 8px' }}
+              style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
               title={item.tip}
             >
               <span className="mono" style={{ fontWeight: 700, fontSize: 10 }}>
@@ -334,15 +361,33 @@ export const TopBar: React.FC = () => {
         <div
           style={{
             width: 1,
-            height: 16,
+            height: 15,
             background: 'var(--border-strong)',
             margin: '0 2px',
-            opacity: 0.7,
+            opacity: 0.65,
           }}
-          title="左侧为连续大世界机位，右侧为 FSB 与 OSB 独立显微工作台"
         />
 
-        {WORKBENCH_BOOKMARKS.map((item) => {
+        {/* Segment 2: OpenSandbox 3-Layer Depth Track (Cyan semantic badge) */}
+        <span
+          className="mono"
+          style={{
+            fontSize: 9,
+            fontWeight: 800,
+            letterSpacing: '0.03em',
+            padding: '2px 4px',
+            borderRadius: 5,
+            background: theme === 'dark' ? 'rgba(34, 211, 238, 0.16)' : 'rgba(2, 132, 199, 0.12)',
+            color: theme === 'dark' ? '#67e8f9' : '#0369a1',
+            border: `1px solid ${theme === 'dark' ? 'rgba(34, 211, 238, 0.36)' : 'rgba(2, 132, 199, 0.32)'}`,
+            whiteSpace: 'nowrap',
+            userSelect: 'none',
+          }}
+          title="OpenSandbox 三层独立纵深工作台（快捷键 3 / 4 / 5）"
+        >
+          OSB
+        </span>
+        {OSB_TRACK_BOOKMARKS.map((item) => {
           const active = level === item.id;
           return (
             <button
@@ -350,13 +395,55 @@ export const TopBar: React.FC = () => {
               type="button"
               onClick={() => handleBookmarkClick(item.id)}
               className={`hud-pill ${active ? 'active' : ''}`}
-              style={{ padding: '5px 8px' }}
+              style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
               title={item.tip}
             >
-              <Layers size={11.5} />
-              <span className="mono" style={{ fontWeight: 700, fontSize: 10 }}>
-                {item.short}
-              </span>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+
+        <div
+          style={{
+            width: 1,
+            height: 15,
+            background: 'var(--border-strong)',
+            margin: '0 2px',
+            opacity: 0.65,
+          }}
+        />
+
+        {/* Segment 3: FastSandbox 2-Layer Depth Track (Indigo semantic badge) */}
+        <span
+          className="mono"
+          style={{
+            fontSize: 9,
+            fontWeight: 800,
+            letterSpacing: '0.03em',
+            padding: '2px 4px',
+            borderRadius: 5,
+            background: theme === 'dark' ? 'rgba(129, 140, 248, 0.18)' : 'rgba(79, 70, 229, 0.12)',
+            color: theme === 'dark' ? '#c7d2fe' : '#4338ca',
+            border: `1px solid ${theme === 'dark' ? 'rgba(129, 140, 248, 0.38)' : 'rgba(79, 70, 229, 0.32)'}`,
+            whiteSpace: 'nowrap',
+            userSelect: 'none',
+          }}
+          title="FastSandbox 两层微虚机纵深视图（快捷键 6 / 7）"
+        >
+          FSB
+        </span>
+        {FSB_TRACK_BOOKMARKS.map((item) => {
+          const active = item.id === 'L2' ? !inWorkbench && cameraLodZone === 'L2' : level === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleBookmarkClick(item.id)}
+              className={`hud-pill ${active ? 'active' : ''}`}
+              style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
+              title={item.tip}
+            >
+              {item.id === 'L3' && <Layers size={11} />}
               <span>{item.label}</span>
             </button>
           );
@@ -370,8 +457,8 @@ export const TopBar: React.FC = () => {
           pointerEvents: 'auto',
           display: 'flex',
           alignItems: 'center',
-          gap: 3,
-          padding: 4,
+          gap: 2,
+          padding: '3px 5px',
           borderRadius: 12,
           flexShrink: 0,
           position: 'relative',
@@ -380,6 +467,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className={`hud-pill ${handToolActive ? 'active' : ''}`}
+          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
           onClick={() => setHandToolActive(!handToolActive)}
           title="抓手平移工具（也可直接按住鼠标中键滚轮或按住 Space 任意拖动）"
         >
@@ -390,6 +478,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className={`hud-pill ${navMode === 'fly' ? 'active' : ''}`}
+          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
           onClick={toggleNavMode}
           title={
             navMode === 'orbit'
@@ -401,16 +490,17 @@ export const TopBar: React.FC = () => {
           <span>{navMode === 'orbit' ? '轨道' : '漫游'}</span>
         </button>
 
-        <div style={{ width: 1, height: 16, background: 'var(--border-subtle)', margin: '0 1px' }} />
+        <div style={{ width: 1, height: 15, background: 'var(--border-subtle)', margin: '0 1px' }} />
 
         {/* Granular Label Mode & Scope Popover Trigger */}
         <div ref={labelMenuRef} style={{ position: 'relative' }}>
           <button
             type="button"
             className={`hud-pill ${labelMode !== 'off' || labelMenuOpen ? 'active' : ''}`}
+            style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
             onClick={() => setLabelMenuOpen((open) => !open)}
             aria-expanded={labelMenuOpen}
-            title="打开 3D 空间标签与分范围开关面板（快捷键 L 快速循环全显/靶点/隐藏）"
+            title={`3D 空间标签控制（当前：${labelButtonSummary}，快捷键 L 快速循环全显/靶点/隐藏）`}
           >
             {labelMode === 'full' ? (
               <Eye size={13} />
@@ -699,6 +789,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className={`hud-pill ${xrayMode ? 'active' : ''}`}
+          style={{ padding: '4px 6px' }}
           onClick={() => setXrayMode(!xrayMode)}
           title="全局 X-Ray 透视模式"
         >
@@ -709,6 +800,7 @@ export const TopBar: React.FC = () => {
           <button
             type="button"
             className={`hud-pill ${highDensityVMs ? 'active' : ''}`}
+            style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
             onClick={() => setHighDensityVMs(!highDensityVMs)}
             title="切换 24 / 160 高密度 FCVM 阵列"
           >
@@ -720,6 +812,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className="hud-pill"
+          style={{ padding: '4px 6px' }}
           onClick={toggleTheme}
           title="切换深色蓝图 / 浅色白模 (T)"
         >
@@ -729,6 +822,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           className="hud-pill"
+          style={{ padding: '4px 6px' }}
           onClick={toggleZenMode}
           title="纯净全屏观展模式：隐藏所有 UI 面板 (H)"
         >

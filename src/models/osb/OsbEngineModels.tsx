@@ -15,6 +15,7 @@ import {
   frostedGlassProps,
   getSilkscreenTexture,
 } from '../../theme/materials';
+import { useAppStore } from '../../store/useAppStore';
 
 type Vec3 = [number, number, number];
 export type EgressVerdict = 'allow' | 'deny' | 'vault-inject' | 'none';
@@ -122,6 +123,7 @@ export const ExecdApiDeck: React.FC<ExecdApiDeckProps> = ({
   const goldCol = tokens.materials.goldContact;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
 
@@ -446,6 +448,7 @@ export const IngressGuardBeacon: React.FC<IngressGuardBeaconProps> = ({
   darkRef.current = isDark;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     if (!guardBarRef.current) return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
@@ -514,7 +517,7 @@ export const IngressGuardBeacon: React.FC<IngressGuardBeaconProps> = ({
 
       {showLabels && (
         <SpatialTag
-          position={[-1.35, 0.78, 0]}
+          position={[-1.35, 1.02, 0]}
           anchorPosition={[-0.25, 0.28, 0]}
           accentColor={criticalCol}
           highlighted={isHighlighted}
@@ -601,6 +604,7 @@ export const ExecdMultiRuntimeDeck: React.FC<ExecdMultiRuntimeDeckProps> = ({
   const bladeCenterY = pcbTopY + 0.06 + bladeH / 2;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
     const hot = activeRef.current;
@@ -927,6 +931,7 @@ export const ExecdVfsWatchDeck: React.FC<ExecdVfsWatchDeckProps> = ({
   const securityCol = tokens.categories.security.primary;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const hot = activeRef.current;
 
@@ -1265,6 +1270,7 @@ export const ExecdIsolationFloor: React.FC<ExecdIsolationFloorProps> = ({
   const goldCol = tokens.materials.goldContact;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
     const hot = activeRef.current;
@@ -1584,6 +1590,7 @@ export const EgressControlTelemetryDeck: React.FC<EgressControlTelemetryDeckProp
   const dropColor = egressVerdict === 'deny' ? critCol : secCol;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
     const isDeny = verdictRef.current === 'deny';
@@ -1866,6 +1873,7 @@ export const EgressMitmVaultDeck: React.FC<EgressMitmVaultDeckProps> = ({
   const activeAccent = isVaultInject ? goldCol : cat.primary;
 
   useFrame(({ clock }, delta) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const dt = Math.min(delta, 0.1);
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
@@ -2228,6 +2236,7 @@ export const EgressScanForwardDeck: React.FC<EgressScanForwardDeckProps> = ({
   const fenceColor = isDeny ? critCol : cat.primary;
 
   useFrame(({ clock }, delta) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const dt = Math.min(delta, 0.1);
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
@@ -2518,6 +2527,7 @@ export const EgressDnsFirewallDeck: React.FC<EgressDnsFirewallDeckProps> = ({
         : cat.primary;
 
   useFrame(({ clock }) => {
+    if (useAppStore.getState().level !== 'L3-OSB') return;
     const t = clock.getElapsedTime();
     const dark = darkRef.current;
     const v = verdictRef.current;
@@ -2676,7 +2686,7 @@ export const EgressDnsFirewallDeck: React.FC<EgressDnsFirewallDeckProps> = ({
 
       {showLabels && (
         <SpatialTag
-          position={[0.65, h / 2 + 0.3, -0.2]}
+          position={[0.65, h / 2 + 0.02, -0.2]}
           anchorPosition={[0.15, h / 2 - 0.12, -0.15]}
           accentColor={fwCol}
           highlighted={isHighlighted}
