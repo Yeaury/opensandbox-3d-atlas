@@ -65,6 +65,11 @@ export const App: React.FC = () => {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
       const store = useAppStore.getState();
+      if (e.key >= '1' && e.key <= '7') {
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }
       if (e.key === '1') store.setLevel('L0');
       else if (e.key === '2') store.setLevel('L1');
       else if (e.key === '3') store.setLevel('L1-OSB');

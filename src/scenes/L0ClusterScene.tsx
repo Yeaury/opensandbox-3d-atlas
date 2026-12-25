@@ -52,6 +52,7 @@ const SCOPE_L0_L1OSB: TagScope[] = ['L0', 'L1-OSB'];
 const SCOPE_L0_L1: TagScope[] = ['L0', 'L1'];
 
 const NODE_CHASSIS_POS: Vec3 = [0, 3.4, 0];
+const NODE_A_LABEL_OFFSET: Vec3 = [0, 4.18, -5.4];
 const NODE_LABEL_OFFSET: Vec3 = [0, 3.55, -5.4];
 
 interface NorthPlazaSpec {
@@ -710,7 +711,7 @@ export const L0ClusterScene: React.FC<L0ClusterSceneProps> = ({ children }) => {
           mode={nodeAMode}
           showLabel
           labelScope={SCOPE_L0_L1}
-          labelOffset={NODE_LABEL_OFFSET}
+          labelOffset={NODE_A_LABEL_OFFSET}
           highlighted={activeEntities.has('node-a')}
           onSelect={() => {
             selectEntity('runtime-agent');
